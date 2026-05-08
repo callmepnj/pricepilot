@@ -1,0 +1,545 @@
+from __future__ import annotations
+
+import hashlib
+import uuid
+from collections import Counter
+from datetime import UTC, datetime
+from statistics import mean
+from typing import Any
+
+from app.schemas.common import (
+    AffiliateChecklistItem,
+    AffiliateProgram,
+    AgentStep,
+    AgentTrace,
+    BotConfig,
+    BotRun,
+    CompliancePage,
+    ConnectorCall,
+    MarketplaceOffer,
+    OutboundClick,
+    ProductSummary,
+    SavedProductItem,
+)
+from app.services.mock_catalog import seed_catalog
+
+
+DISCLOSURES = [
+    "Prices may change.",
+    "Availability may change.",
+    "Delivery time may change.",
+    "Final details must be verified on the seller website.",
+    "Some links may be affiliate links.",
+]
+
+
+class InMemoryStore:
+    def __init__(self) -> None:
+        self.connector_configs = self._seed_connector_configs()
+        self.affiliate_programs = self._seed_affiliate_programs()
+        self.affiliate_checklist = self._seed_affiliate_checklist()
+        self.compliance_pages = self._seed_compliance_pages()
+        self.ai_bots = self._seed_bots()
+        self.catalog = self._build_catalog()
+        self.alerts: list[dict[str, Any]] = []
+        self.saved_products: list[SavedProductItem] = []
+        self.search_history: list[dict[str, Any]] = []
+        self.agent_traces: dict[str, AgentTrace] = {}
+        self.outbound_clicks: list[OutboundClick] = []
+        self.contact_messages: list[dict[str, Any]] = []
+        self.bot_runs: list[BotRun] = []
+
+    def _build_catalog(self) -> dict[str, ProductSummary]:
+        products: dict[str, ProductSummary] = {}
+        now = datetime.now(UTC)
+        for raw in seed_catalog():
+            offers: list[MarketplaceOffer] = []
+            for marketplace, price, mrp, rating, review_count, seller, seller_rating, trust, delivery in raw["offers"]:
+                offer_id = f"offer-{raw['id']}-{marketplace}"
+                mode = self.connector_configs.get(marketplace, {}).get("mode", "mock")
+                offers.append(
+                    MarketplaceOffer(
+                        id=offer_id,
+                        product_id=raw["id"],
+                        marketplace=marketplace,
+                        marketplace_product_id=f"{marketplace}-{raw['id']}",
+                        title_on_marketplace=raw["canonical_title"],
+                        product_url=f"https://example.com/{marketplace}/{raw['id']}",
+                        affiliate_url=None,
+                        price=price,
+                        mrp=mrp,
+                        discount_amount=mrp - price,
+                        discount_percentage=round(((mrp - price) / mrp) * 100, 2),
+                        rating=rating,
+                        review_count=review_count,
+                        seller_name=seller,
+                        seller_rating=seller_rating,
+                        seller_trust_score=trust,
+                        availability="in_stock",
+                        stock_status="In stock" if marketplace != "zepto" else "Low stock",
+                        delivery_time=delivery,
+                        delivery_fee=0,
+                        return_policy="7-day return" if raw["category"] != "Grocery" else "No returns unless damaged",
+                        warranty="1 year manufacturer warranty" if raw["category"] == "Electronics" else "N/A",
+                        pincode=None,
+                        currency="INR",
+                        last_checked_at=now,
+                        data_source=mode,
+                        last_updated_label="Updated a few minutes ago",
+                        is_demo_data=mode == "mock",
+                        sponsored=False,
+                    )
+                )
+            best_offer = min(offers, key=lambda offer: offer.price)
+            products[raw["id"]] = ProductSummary(
+                id=raw["id"],
+                canonical_title=raw["canonical_title"],
+                brand=raw["brand"],
+                model=raw["model"],
+                category=raw["category"],
+                subcategory=raw["subcategory"],
+                description=raw["description"],
+                image_url=raw["image_url"],
+                gallery_images=raw["gallery_images"],
+                color=raw.get("color"),
+                size=raw.get("size"),
+                quantity=raw.get("quantity"),
+                unit=raw.get("unit"),
+                specifications=raw["specifications"],
+                tags=raw["tags"],
+                best_offer=best_offer,
+                offers=offers,
+                price_history=raw["price_history"],
+                review_insights=raw["review_insights"],
+                similar_product_ids=raw["similar_product_ids"],
+                alternative_product_ids=raw["alternative_product_ids"],
+                ai_summary=raw["review_insights"].summary,
+                disclosures=DISCLOSURES,
+            )
+        return products
+
+    def _seed_connector_configs(self) -> dict[str, dict[str, Any]]:
+        base = {
+            "amazon": {"mode": "no_affiliate", "supports_pincode": False, "supports_affiliate": True},
+            "flipkart": {"mode": "no_affiliate", "supports_pincode": False, "supports_affiliate": True},
+            "myntra": {"mode": "mock", "supports_pincode": False, "supports_affiliate": False},
+            "ajio": {"mode": "mock", "supports_pincode": False, "supports_affiliate": False},
+            "tatacliq": {"mode": "mock", "supports_pincode": False, "supports_affiliate": False},
+            "croma": {"mode": "no_affiliate", "supports_pincode": False, "supports_affiliate": False},
+            "reliance_digital": {"mode": "mock", "supports_pincode": False, "supports_affiliate": False},
+            "nykaa": {"mode": "mock", "supports_pincode": False, "supports_affiliate": False},
+            "meesho": {"mode": "mock", "supports_pincode": False, "supports_affiliate": False},
+            "jiomart": {"mode": "mock", "supports_pincode": True, "supports_affiliate": False},
+            "bigbasket": {"mode": "mock", "supports_pincode": True, "supports_affiliate": False},
+            "blinkit": {"mode": "mock", "supports_pincode": True, "supports_affiliate": False},
+            "zepto": {"mode": "mock", "supports_pincode": True, "supports_affiliate": False},
+            "swiggy_instamart": {"mode": "mock", "supports_pincode": True, "supports_affiliate": False},
+            "local_store": {"mode": "merchant_upload", "supports_pincode": True, "supports_affiliate": False},
+        }
+        now = datetime.now(UTC).isoformat()
+        return {
+            marketplace: {
+                "id": str(uuid.uuid4()),
+                "marketplace": marketplace,
+                "status": "active" if config["mode"] != "disabled" else "disabled",
+                "mode": config["mode"],
+                "auth_type": config["mode"],
+                "rate_limit_per_minute": 30,
+                "supports_pincode": config["supports_pincode"],
+                "supports_affiliate": config["supports_affiliate"],
+                "requires_partner_access": config["mode"] in {"partner_feed", "licensed_provider"},
+                "enabled": config["mode"] != "disabled",
+                "created_at": now,
+                "updated_at": now,
+            }
+            for marketplace, config in base.items()
+        }
+
+    def _seed_affiliate_programs(self) -> list[AffiliateProgram]:
+        now = datetime.now(UTC).isoformat()
+        seeds = [
+            ("Amazon Associates", "amazon"),
+            ("Flipkart Affiliate", "flipkart"),
+            ("Cuelinks", "network"),
+            ("Admitad", "network"),
+            ("vCommission", "network"),
+        ]
+        return [
+            AffiliateProgram(
+                id=str(uuid.uuid4()),
+                program_name=name,
+                marketplace=marketplace,
+                website_url="https://example.com/program",
+                application_status="not_applied",
+                integration_mode="no_affiliate",
+                is_active=False,
+                created_at=now,
+                updated_at=now,
+            )
+            for name, marketplace in seeds
+        ]
+
+    def _seed_affiliate_checklist(self) -> list[AffiliateChecklistItem]:
+        now = datetime.now(UTC).isoformat()
+        items = [
+            ("PAN card ready", "identity"),
+            ("Bank account ready", "banking"),
+            ("IFSC ready", "banking"),
+            ("Website live", "site"),
+            ("Privacy Policy live", "legal"),
+            ("Terms and Conditions live", "legal"),
+            ("Affiliate Disclosure live", "legal"),
+            ("Contact page live", "site"),
+            ("Data Source Disclaimer live", "legal"),
+            ("GSTIN if applicable", "business"),
+            ("Brand email ready", "communications"),
+            ("Traffic source written", "application"),
+            ("About page live", "site"),
+        ]
+        return [
+            AffiliateChecklistItem(
+                id=str(uuid.uuid4()),
+                item_name=name,
+                category=category,
+                status="completed" if "live" in name.lower() else "pending",
+                notes=None,
+                required_for="india_affiliate_applications",
+                created_at=now,
+                updated_at=now,
+            )
+            for name, category in items
+        ]
+
+    def _seed_compliance_pages(self) -> dict[str, CompliancePage]:
+        now = datetime.now(UTC).isoformat()
+        page_map = {
+            "privacy-policy": (
+                "Privacy Policy",
+                "DealLens AI stores only the minimum shopping and admin information required to run the MVP.",
+            ),
+            "terms-and-conditions": (
+                "Terms and Conditions",
+                "Use DealLens AI to compare supported marketplace listings and always verify final seller terms before purchase.",
+            ),
+            "affiliate-disclosure": (
+                "Affiliate Disclosure",
+                "Some links may be affiliate links. If you purchase through them, DealLens AI may earn a commission at no extra cost to you.",
+            ),
+            "data-source-disclaimer": (
+                "Data Source Disclaimer",
+                "Product data may come from official APIs, affiliate APIs, partner feeds, merchant uploads, licensed providers, manual imports, or demo/mock data.",
+            ),
+            "about": (
+                "About DealLens AI",
+                "DealLens AI is building one of the most advanced AI shopping search engines for comparing products across supported marketplaces.",
+            ),
+            "contact": (
+                "Contact DealLens AI",
+                "Reach out for partnerships, affiliate readiness questions, or product support.",
+            ),
+        }
+        return {
+            slug: CompliancePage(
+                id=str(uuid.uuid4()),
+                page_slug=slug,
+                title=title,
+                status="published",
+                last_reviewed_at=now,
+                content_version="v1",
+                content=content,
+            )
+            for slug, (title, content) in page_map.items()
+        }
+
+    def _seed_bots(self) -> dict[str, BotConfig]:
+        now = datetime.now(UTC).isoformat()
+        specs = [
+            ("MainShoppingBrainBot", "deterministic", None),
+            ("QueryUnderstandingBot", "full_ai", None),
+            ("MarketplacePlannerBot", "deterministic", None),
+            ("AmazonBot", "deterministic", "amazon"),
+            ("FlipkartBot", "deterministic", "flipkart"),
+            ("MyntraBot", "deterministic", "myntra"),
+            ("AjioBot", "deterministic", "ajio"),
+            ("CromaBot", "deterministic", "croma"),
+            ("NykaaBot", "deterministic", "nykaa"),
+            ("JioMartBot", "deterministic", "jiomart"),
+            ("BigBasketBot", "deterministic", "bigbasket"),
+            ("BlinkitBot", "deterministic", "blinkit"),
+            ("ZeptoBot", "deterministic", "zepto"),
+            ("ProductNormalizerBot", "ai_assisted", None),
+            ("DeduplicationBot", "ai_assisted", None),
+            ("DealScoringBot", "deterministic", None),
+            ("PriceIntelligenceBot", "deterministic", None),
+            ("ReviewSummaryBot", "full_ai", None),
+            ("RecommendationBot", "full_ai", None),
+            ("AgentStateRecorderBot", "deterministic", None),
+        ]
+        return {
+            name: BotConfig(
+                id=str(uuid.uuid4()),
+                name=name,
+                bot_type=bot_type,  # type: ignore[arg-type]
+                marketplace=marketplace,
+                enabled=True,
+                model_name="gpt-4.1-mini" if bot_type != "deterministic" else None,
+                max_tokens=500 if bot_type != "deterministic" else None,
+                timeout_ms=2500 if bot_type == "deterministic" else 4000,
+                retry_count=1,
+                fallback_strategy="return-safe-default",
+                avg_latency_ms=0,
+                success_rate=100.0,
+                error_rate=0.0,
+                llm_token_usage=0,
+                estimated_cost=0.0,
+                last_run=now,
+                fallback_count=0,
+            )
+            for name, bot_type, marketplace in specs
+        }
+
+    def list_products(self) -> list[ProductSummary]:
+        return list(self.catalog.values())
+
+    def get_product(self, product_id: str) -> ProductSummary | None:
+        return self.catalog.get(product_id)
+
+    def get_offer(self, offer_id: str) -> MarketplaceOffer | None:
+        for product in self.catalog.values():
+            for offer in product.offers:
+                if offer.id == offer_id:
+                    return offer
+        return None
+
+    def save_alert(self, payload: dict[str, Any]) -> dict[str, Any]:
+        now = datetime.now(UTC).isoformat()
+        alert = {
+            "id": str(uuid.uuid4()),
+            "user_id": payload.get("user_id"),
+            "product_id": payload["product_id"],
+            "target_price": payload["target_price"],
+            "email": payload.get("email"),
+            "phone": payload.get("phone"),
+            "notification_type": payload["notification_type"],
+            "is_active": True,
+            "created_at": now,
+            "updated_at": now,
+        }
+        self.alerts.append(alert)
+        return alert
+
+    def remove_alert(self, alert_id: str) -> None:
+        self.alerts = [alert for alert in self.alerts if alert["id"] != alert_id]
+
+    def save_product(self, product_id: str, user_id: str | None = None) -> SavedProductItem:
+        existing = next((item for item in self.saved_products if item.product_id == product_id and item.user_id == user_id), None)
+        if existing:
+            return existing
+        item = SavedProductItem(id=str(uuid.uuid4()), user_id=user_id, product_id=product_id, created_at=datetime.now(UTC).isoformat())
+        self.saved_products.append(item)
+        return item
+
+    def remove_saved_product(self, saved_id: str) -> None:
+        self.saved_products = [item for item in self.saved_products if item.id != saved_id]
+
+    def record_search_history(self, item: dict[str, Any]) -> None:
+        self.search_history.insert(0, item)
+        self.search_history = self.search_history[:50]
+
+    def create_trace(self, query: str, query_type: str, pincode: str | None = None, image_url: str | None = None) -> AgentTrace:
+        trace = AgentTrace(
+            id=str(uuid.uuid4()),
+            query=query,
+            query_type=query_type,
+            pincode=pincode,
+            image_url=image_url,
+            user_id="demo-user",
+            session_id="demo-session",
+            status="running",
+            final_result_count=0,
+            started_at=datetime.now(UTC),
+            total_latency_ms=0,
+        )
+        self.agent_traces[trace.id] = trace
+        return trace
+
+    def add_step(self, trace_id: str, step) -> None:
+        self.agent_traces[trace_id].steps.append(step)
+
+    def add_connector_call(self, trace_id: str, call: ConnectorCall) -> None:
+        self.agent_traces[trace_id].connector_calls.append(call)
+
+    def add_bot_run(self, trace_id: str, run: BotRun) -> None:
+        self.agent_traces[trace_id].bot_runs.append(run)
+        self.bot_runs.append(run)
+        config = self.ai_bots.get(run.bot_name)
+        if config:
+            relevant = [item for item in self.bot_runs if item.bot_name == run.bot_name]
+            config.avg_latency_ms = int(mean([item.latency_ms for item in relevant]))
+            success = [item for item in relevant if item.status == "success" or item.status == "completed"]
+            config.success_rate = round((len(success) / len(relevant)) * 100, 2)
+            config.error_rate = round(100 - config.success_rate, 2)
+            config.llm_token_usage = sum(item.tokens_used or 0 for item in relevant)
+            config.estimated_cost = round(sum(item.cost_estimate or 0 for item in relevant), 6)
+            config.last_run = run.created_at.isoformat()
+            if run.status == "fallback":
+                config.fallback_count += 1
+
+    def complete_trace(self, trace_id: str, result_count: int, error_message: str | None = None) -> None:
+        trace = self.agent_traces[trace_id]
+        trace.status = "failed" if error_message else "completed"
+        trace.final_result_count = result_count
+        trace.completed_at = datetime.now(UTC)
+        trace.total_latency_ms = int((trace.completed_at - trace.started_at).total_seconds() * 1000)
+        trace.error_message = error_message
+
+    def list_traces(self) -> list[AgentTrace]:
+        return sorted(self.agent_traces.values(), key=lambda trace: trace.started_at, reverse=True)
+
+    def get_trace(self, trace_id: str) -> AgentTrace | None:
+        return self.agent_traces.get(trace_id)
+
+    def connector_health(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "marketplace": name,
+                "status": "mock" if config["mode"] == "mock" else "ready",
+                "mode": config["mode"],
+                "supports_pincode": config["supports_pincode"],
+                "supports_affiliate": config["supports_affiliate"],
+                "rate_limit_per_minute": config["rate_limit_per_minute"],
+                "avg_latency_ms": 90 if name in {"amazon", "flipkart", "myntra"} else 120,
+                "freshness": "Fresh within 15 minutes",
+            }
+            for name, config in self.connector_configs.items()
+        ]
+
+    def most_searched(self) -> list[dict[str, Any]]:
+        counts = Counter(item["query"] for item in self.search_history)
+        return [{"query": query, "count": count} for query, count in counts.most_common(5)]
+
+    def biggest_price_drops(self) -> list[dict[str, Any]]:
+        drops = []
+        for product in self.catalog.values():
+            current = min(offer.price for offer in product.offers)
+            highest = max(point.price for point in product.price_history)
+            drops.append(
+                {
+                    "product_id": product.id,
+                    "title": product.canonical_title,
+                    "drop_percentage": round(((highest - current) / highest) * 100, 2),
+                }
+            )
+        return sorted(drops, key=lambda item: item["drop_percentage"], reverse=True)[:5]
+
+    def list_bots(self) -> list[BotConfig]:
+        return list(self.ai_bots.values())
+
+    def update_bot(self, bot_name: str, payload: dict[str, Any]) -> BotConfig:
+        config = self.ai_bots[bot_name]
+        for key, value in payload.items():
+            if value is not None and hasattr(config, key):
+                setattr(config, key, value)
+        return config
+
+    def update_integration_mode(self, marketplace: str, payload: dict[str, Any]) -> dict[str, Any]:
+        config = self.connector_configs[marketplace]
+        config["mode"] = payload["mode"]
+        config["enabled"] = payload.get("enabled", True)
+        config["status"] = "active" if config["enabled"] else "disabled"
+        config["updated_at"] = datetime.now(UTC).isoformat()
+        return config
+
+    def list_bot_runs(self) -> list[BotRun]:
+        return sorted(self.bot_runs, key=lambda item: item.created_at, reverse=True)
+
+    def record_outbound_click(self, payload: dict[str, Any], ip: str | None, user_agent: str | None) -> OutboundClick:
+        click = OutboundClick(
+            id=str(uuid.uuid4()),
+            user_id=payload.get("user_id"),
+            session_id=payload.get("session_id"),
+            product_id=payload["product_id"],
+            offer_id=payload["offer_id"],
+            marketplace=payload["marketplace"],
+            original_url=payload["original_url"],
+            affiliate_url=payload["affiliate_url"],
+            tracking_id=payload.get("tracking_id"),
+            campaign_id=payload.get("campaign_id"),
+            source_page=payload["source_page"],
+            clicked_at=datetime.now(UTC).isoformat(),
+            user_agent_hash=self._hash_value(user_agent or "unknown"),
+            referrer=payload.get("referrer"),
+            ip_hash=self._hash_value(ip or "unknown"),
+            conversion_status="clicked",
+        )
+        self.outbound_clicks.insert(0, click)
+        return click
+
+    def _hash_value(self, value: str) -> str:
+        return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+    def add_contact_message(self, payload: dict[str, Any]) -> dict[str, Any]:
+        sanitized = {key: str(value).replace("<", "&lt;").replace(">", "&gt;") for key, value in payload.items()}
+        item = {
+            "id": str(uuid.uuid4()),
+            "name": sanitized["name"],
+            "email": sanitized["email"],
+            "subject": sanitized["subject"],
+            "message": sanitized["message"],
+            "category": sanitized.get("category", "general"),
+            "status": "new",
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        self.contact_messages.insert(0, item)
+        return item
+
+    def list_saved_products(self) -> list[SavedProductItem]:
+        return self.saved_products
+
+    def list_compliance_pages(self) -> list[CompliancePage]:
+        return list(self.compliance_pages.values())
+
+    def get_compliance_page(self, slug: str) -> CompliancePage | None:
+        return self.compliance_pages.get(slug)
+
+    def update_compliance_page(self, slug: str, payload: dict[str, Any]) -> CompliancePage:
+        page = self.compliance_pages[slug]
+        if payload.get("status"):
+            page.status = payload["status"]
+        if payload.get("content"):
+            page.content = payload["content"]
+        if payload.get("content_version"):
+            page.content_version = payload["content_version"]
+        page.last_reviewed_at = datetime.now(UTC).isoformat()
+        return page
+
+    def update_checklist_item(self, checklist_id: str, status: str, notes: str | None = None) -> AffiliateChecklistItem:
+        item = next(item for item in self.affiliate_checklist if item.id == checklist_id)
+        item.status = status
+        item.notes = notes
+        item.updated_at = datetime.now(UTC).isoformat()
+        return item
+
+    def add_affiliate_log(self, trace_id: str, record: dict[str, Any]) -> None:
+        trace = self.agent_traces.get(trace_id)
+        if not trace:
+            return
+        trace.steps.append(
+            AgentStep(
+                id=str(uuid.uuid4()),
+                trace_id=trace_id,
+                agent_name="AffiliateLinkService",
+                step_name="generate_affiliate_link",
+                input_json={"marketplace": record["marketplace"], "product_id": record["product_id"], "offer_id": record["offer_id"]},
+                output_json={"affiliate_url": record["affiliate_url"]},
+                decision_json={"mode": record["mode"], "status": record["status"], "warning": record.get("warning")},
+                confidence=0.99,
+                status=record["status"],
+                error_message=record.get("error_message"),
+                latency_ms=0,
+                created_at=datetime.now(UTC),
+            )
+        )
+
+
+store = InMemoryStore()
