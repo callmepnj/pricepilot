@@ -5,6 +5,7 @@ from typing import Any
 from app.schemas.common import MarketplaceOffer, ProductSummary
 from app.services.bots.base import ShoppingBot
 from app.services.data_store import store
+from app.services.search_quality import product_accuracy_validator
 
 
 class ProductNormalizerBot(ShoppingBot):
@@ -34,7 +35,8 @@ class ProductNormalizerBot(ShoppingBot):
             if not offers:
                 continue
             product.offers = offers
-            product.best_offer = min(offers, key=lambda offer: offer.price)
+            product.offers = [product_accuracy_validator.enrich_offer(offer) for offer in offers]
+            product.best_offer = min(product.offers, key=lambda offer: offer.price)
             normalized.append(product)
         return {"normalized_count": len(normalized), "products": [item.model_dump() for item in normalized]}
 

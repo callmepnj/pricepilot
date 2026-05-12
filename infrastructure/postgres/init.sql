@@ -129,13 +129,17 @@ CREATE TABLE IF NOT EXISTS price_alerts (
 
 CREATE TABLE IF NOT EXISTS outbound_clicks (
   id UUID PRIMARY KEY,
+  trace_id UUID,
   user_id UUID REFERENCES users(id),
   session_id UUID,
   product_id TEXT REFERENCES products(id),
   offer_id TEXT REFERENCES marketplace_offers(id),
+  candidate_id TEXT,
   marketplace TEXT NOT NULL,
   original_url TEXT,
   affiliate_url TEXT,
+  clicked_url TEXT,
+  affiliate_network TEXT,
   tracking_id TEXT,
   campaign_id TEXT,
   source_page TEXT,
@@ -146,6 +150,10 @@ ALTER TABLE outbound_clicks ADD COLUMN IF NOT EXISTS user_agent_hash TEXT;
 ALTER TABLE outbound_clicks ADD COLUMN IF NOT EXISTS referrer TEXT;
 ALTER TABLE outbound_clicks ADD COLUMN IF NOT EXISTS ip_hash TEXT;
 ALTER TABLE outbound_clicks ADD COLUMN IF NOT EXISTS conversion_status TEXT DEFAULT 'unknown';
+ALTER TABLE outbound_clicks ADD COLUMN IF NOT EXISTS trace_id UUID;
+ALTER TABLE outbound_clicks ADD COLUMN IF NOT EXISTS candidate_id TEXT;
+ALTER TABLE outbound_clicks ADD COLUMN IF NOT EXISTS clicked_url TEXT;
+ALTER TABLE outbound_clicks ADD COLUMN IF NOT EXISTS affiliate_network TEXT;
 
 CREATE TABLE IF NOT EXISTS connector_configs (
   id UUID PRIMARY KEY,
@@ -303,6 +311,22 @@ CREATE TABLE IF NOT EXISTS affiliate_link_rules (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS affiliate_links (
+  id UUID PRIMARY KEY,
+  marketplace TEXT NOT NULL,
+  original_url TEXT NOT NULL,
+  affiliate_network TEXT NOT NULL,
+  affiliate_url TEXT,
+  affiliate_tag TEXT,
+  product_title TEXT,
+  product_id TEXT,
+  candidate_id TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
+  notes TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS compliance_pages (
   id UUID PRIMARY KEY,
   page_slug TEXT NOT NULL UNIQUE,
@@ -391,14 +415,20 @@ CREATE TABLE IF NOT EXISTS agent_affiliate_logs (
   marketplace TEXT NOT NULL,
   product_id TEXT NOT NULL,
   offer_id TEXT NOT NULL,
+  candidate_id TEXT,
   mode TEXT NOT NULL,
   original_url TEXT NOT NULL,
-  affiliate_url TEXT NOT NULL,
+  affiliate_url TEXT,
+  clicked_url TEXT,
+  affiliate_network TEXT,
   status TEXT NOT NULL,
   warning TEXT,
   error_message TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE agent_affiliate_logs ADD COLUMN IF NOT EXISTS candidate_id TEXT;
+ALTER TABLE agent_affiliate_logs ADD COLUMN IF NOT EXISTS clicked_url TEXT;
+ALTER TABLE agent_affiliate_logs ADD COLUMN IF NOT EXISTS affiliate_network TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_products_category ON products(category, subcategory);
 CREATE INDEX IF NOT EXISTS idx_products_brand_model ON products(brand, model);
@@ -407,3 +437,6 @@ CREATE INDEX IF NOT EXISTS idx_price_history_product_captured ON price_history(p
 CREATE INDEX IF NOT EXISTS idx_search_history_user_created ON search_history(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_agent_steps_trace ON agent_steps(trace_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_agent_connector_calls_trace ON agent_connector_calls(trace_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_affiliate_links_marketplace_url ON affiliate_links(marketplace, original_url);
+CREATE INDEX IF NOT EXISTS idx_outbound_clicks_product_marketplace ON outbound_clicks(product_id, marketplace);
+CREATE INDEX IF NOT EXISTS idx_agent_affiliate_logs_trace ON agent_affiliate_logs(trace_id, created_at);

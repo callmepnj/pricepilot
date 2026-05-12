@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from math import inf
-
 from app.schemas.common import DealBreakdown, MarketplaceOffer, ProductSummary
 from app.services.price_intelligence.service import price_intelligence_service
+from app.services.search_quality import lowest_price_key, marketplace_priority, parse_price
 
 
 def _delivery_score(label: str) -> float:
@@ -31,8 +30,9 @@ class DealScoringAgent:
 
     @staticmethod
     def _min_price(offers: list[MarketplaceOffer]) -> float:
-        prices = [offer.price for offer in offers if offer.price is not None]
-        return min(prices) if prices else inf
+        prices = [parse_price(offer.price) for offer in offers]
+        valid_prices = [price for price in prices if price is not None]
+        return min(valid_prices) if valid_prices else float("inf")
 
     @staticmethod
     def _max_rating(offers: list[MarketplaceOffer]) -> float:
@@ -118,11 +118,23 @@ class DealScoringAgent:
                 enriched.badges = badges
                 scored_offers.append(enriched)
             ranked_product = product.model_copy(deep=True)
-            ranked_product.offers = sorted(scored_offers, key=lambda item: (-self._deal_score(item), item.price))
+            ranked_product.offers = sorted(scored_offers, key=lambda item: (-self._deal_score(item), parse_price(item.price) or float("inf")))
             ranked_product.best_offer = ranked_product.offers[0]
             ranked.append(ranked_product)
         if sort == "lowest_price":
-            return sorted(ranked, key=lambda product: (self._min_price(product.offers), -self._product_deal_score(product)))
+            for product in ranked:
+                product.offers = sorted(
+                    product.offers,
+                    key=lambda offer: (
+                        parse_price(offer.price) if parse_price(offer.price) is not None else float("inf"),
+                        0 if offer.price_verified else 1,
+                        -self._deal_score(offer),
+                        marketplace_priority(offer.marketplace),
+                    ),
+                )
+                if product.offers:
+                    product.best_offer = product.offers[0]
+            return sorted(ranked, key=lowest_price_key)
         if sort == "highest_rating":
             return sorted(ranked, key=lambda product: (-self._max_rating(product.offers), -self._product_deal_score(product)))
         if sort == "fastest_delivery":

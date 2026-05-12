@@ -13,6 +13,7 @@ const items = [
   { href: "/admin/agent-state", label: "Agent State" },
   { href: "/admin/affiliate-readiness", label: "Affiliate Readiness" },
   { href: "/admin/affiliate-programs", label: "Affiliate Programs" },
+  { href: "/admin/affiliate-links", label: "Affiliate Links" },
   { href: "/admin/outbound-clicks", label: "Outbound Clicks" },
   { href: "/admin/integration-modes", label: "Integration Modes" }
 ];

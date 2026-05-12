@@ -1,5 +1,6 @@
 import type {
   AffiliateChecklistItem,
+  AffiliateLinkRecord,
   AffiliateLinkResult,
   AffiliateProgram,
   AgentTrace,
@@ -7,6 +8,7 @@ import type {
   AuthResponse,
   BotConfig,
   BotRun,
+  BuyLinkResolution,
   CompareResponse,
   CompliancePage,
   ConnectorHealth,
@@ -158,8 +160,15 @@ export async function generateAffiliateLink(payload: Record<string, unknown>) {
   });
 }
 
+export async function resolveAffiliateLink(payload: Record<string, unknown>) {
+  return handle<BuyLinkResolution>(`${API_BASE}/api/affiliate/resolve`, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
 export async function recordOutboundClick(payload: Record<string, unknown>) {
-  return handle<OutboundClick>(`${API_BASE}/api/outbound-click`, {
+  return handle<OutboundClick & { success: boolean; redirect_url: string }>(`${API_BASE}/api/outbound-click`, {
     method: "POST",
     body: JSON.stringify(payload)
   });
@@ -205,6 +214,44 @@ export async function getAffiliatePrograms(token: string) {
 
 export async function getOutboundClicks(token: string) {
   return handle<{ clicks: OutboundClick[] }>(`${API_BASE}/api/admin/outbound-clicks`, { headers: adminHeaders(token) });
+}
+
+export async function getAffiliateLinks(token: string) {
+  return handle<{ links: AffiliateLinkRecord[] }>(`${API_BASE}/api/admin/affiliate-links`, { headers: adminHeaders(token) });
+}
+
+export async function createAffiliateLink(token: string, payload: Record<string, unknown>) {
+  return handle<AffiliateLinkRecord>(`${API_BASE}/api/admin/affiliate-links`, {
+    method: "POST",
+    headers: adminHeaders(token),
+    body: JSON.stringify(payload)
+  });
+}
+
+export async function updateAffiliateLink(token: string, linkId: string, payload: Record<string, unknown>) {
+  return handle<AffiliateLinkRecord>(`${API_BASE}/api/admin/affiliate-links/${linkId}`, {
+    method: "PATCH",
+    headers: adminHeaders(token),
+    body: JSON.stringify(payload)
+  });
+}
+
+export async function deleteAffiliateLink(token: string, linkId: string) {
+  return handle<AffiliateLinkRecord>(`${API_BASE}/api/admin/affiliate-links/${linkId}`, {
+    method: "DELETE",
+    headers: adminHeaders(token)
+  });
+}
+
+export async function testAffiliateLink(token: string, payload: Record<string, unknown>) {
+  return handle<{ success: boolean; resolved_url: string; affiliate_network?: string | null; mode: string; warning?: string | null }>(
+    `${API_BASE}/api/admin/affiliate-links/test`,
+    {
+      method: "POST",
+      headers: adminHeaders(token),
+      body: JSON.stringify(payload)
+    }
+  );
 }
 
 export async function getIntegrationModes(token: string) {

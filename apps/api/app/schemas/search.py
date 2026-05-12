@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.common import (
     AffiliateChecklistItem,
+    AffiliateLinkRecord,
     AffiliateLinkResult,
     AffiliateProgram,
     AgentTrace,
@@ -13,6 +14,7 @@ from app.schemas.common import (
     OutboundClick,
     ProductSummary,
     SavedProductItem,
+    BuyLinkResolution,
 )
 
 
@@ -40,6 +42,7 @@ class SearchRequest(BaseModel):
 
 class QueryIntent(BaseModel):
     intent: str
+    product_name: str | None = None
     category: str | None = None
     subcategory: str | None = None
     brand: str | None = None
@@ -47,13 +50,16 @@ class QueryIntent(BaseModel):
     color: str | None = None
     size: str | None = None
     quantity: str | None = None
+    gender: str | None = None
     use_case: str | None = None
+    budget_min: float | None = None
     budget_max: float | None = None
     urgency: str | None = None
     location_required: bool = False
     marketplace_preference: list[str] = Field(default_factory=list)
     raw_query: str
     storage: str | None = None
+    sort: str | None = None
 
 
 class SearchRecommendation(BaseModel):
@@ -157,12 +163,43 @@ class AffiliateLinkRequest(BaseModel):
     source_page: str
 
 
-class OutboundClickRequest(BaseModel):
+class AffiliateResolveRequest(BaseModel):
+    trace_id: str | None = None
     product_id: str
-    offer_id: str
+    candidate_id: str
     marketplace: str
     original_url: str
-    affiliate_url: str
+    source_page: str
+
+
+class AffiliateLinkUpsertRequest(BaseModel):
+    marketplace: str
+    original_url: str
+    affiliate_network: str
+    affiliate_url: str | None = None
+    affiliate_tag: str | None = None
+    product_title: str | None = None
+    product_id: str | None = None
+    candidate_id: str | None = None
+    status: str = "active"
+    notes: str | None = None
+
+
+class AffiliateLinkTestRequest(BaseModel):
+    marketplace: str
+    original_url: str
+
+
+class OutboundClickRequest(BaseModel):
+    trace_id: str | None = None
+    product_id: str
+    offer_id: str | None = None
+    candidate_id: str | None = None
+    marketplace: str
+    original_url: str
+    affiliate_url: str | None = None
+    clicked_url: str | None = None
+    affiliate_network: str | None = None
     tracking_id: str | None = None
     campaign_id: str | None = None
     source_page: str
@@ -207,3 +244,11 @@ class SavedProductsResponse(BaseModel):
 
 class AffiliateLinkResponse(AffiliateLinkResult):
     pass
+
+
+class AffiliateResolveResponse(BuyLinkResolution):
+    pass
+
+
+class AffiliateLinksResponse(BaseModel):
+    links: list[AffiliateLinkRecord]

@@ -7,6 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field
 ConnectorMode = Literal[
     "mock",
     "no_affiliate",
+    "amazon_associates",
+    "earnkaro_manual",
     "affiliate_only",
     "affiliate_api",
     "official_api",
@@ -72,6 +74,13 @@ class MarketplaceOffer(BaseModel):
     last_updated_label: str = "Updated recently"
     is_demo_data: bool = True
     sponsored: bool = False
+    price_verified: bool = False
+    rating_verified: bool = False
+    stock_verified: bool = False
+    price_label: str = "Demo price"
+    rating_label: str = "Demo rating"
+    source_label: str = "Mock/demo data"
+    verification_source: str = "mock"
 
 
 class ReviewInsights(BaseModel):
@@ -105,6 +114,15 @@ class ProductSummary(BaseModel):
     alternative_product_ids: list[str] = Field(default_factory=list)
     ai_summary: str
     disclosures: list[str] = Field(default_factory=list)
+    similarity_score: float = 0.0
+    accuracy_score: float = 0.0
+    confidence: float = 0.0
+    match_label: str = "Unvalidated"
+    rejection_reason: str | None = None
+    ranking_reason: str | None = None
+    image_verified: bool = False
+    image_source: str = "placeholder"
+    price_source: str = "mock"
 
 
 class AgentStep(BaseModel):
@@ -190,15 +208,47 @@ class AffiliateLinkResult(BaseModel):
     warning: str | None = None
 
 
+class BuyLinkResolution(BaseModel):
+    success: bool
+    clicked_url: str
+    original_url: str
+    affiliate_url: str | None = None
+    affiliate_network: str | None = None
+    marketplace: str
+    mode: str
+    reason: str
+    warning: str | None = None
+
+
+class AffiliateLinkRecord(BaseModel):
+    id: str
+    marketplace: str
+    original_url: str
+    affiliate_network: str
+    affiliate_url: str | None = None
+    affiliate_tag: str | None = None
+    product_title: str | None = None
+    product_id: str | None = None
+    candidate_id: str | None = None
+    status: str
+    notes: str | None = None
+    created_at: str
+    updated_at: str
+
+
 class OutboundClick(BaseModel):
     id: str
+    trace_id: str | None = None
     user_id: str | None = None
     session_id: str | None = None
     product_id: str
-    offer_id: str
+    offer_id: str | None = None
+    candidate_id: str | None = None
     marketplace: str
     original_url: str
-    affiliate_url: str
+    affiliate_url: str | None = None
+    clicked_url: str
+    affiliate_network: str | None = None
     tracking_id: str | None = None
     campaign_id: str | None = None
     source_page: str

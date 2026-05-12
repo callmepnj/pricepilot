@@ -220,7 +220,7 @@ export function SearchShell() {
             <AnimatePresence>
               {products.map((product: ProductSummary) => (
                 <motion.div key={product.id} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-                  <ProductCard product={product} />
+                  <ProductCard product={product} traceId={queryResult.data?.agent_trace_id} />
                 </motion.div>
               ))}
             </AnimatePresence>

@@ -16,6 +16,11 @@ class Settings(BaseModel):
     jwt_secret: str = "deallens-dev-secret"
     next_public_site_url: str = "http://localhost:3000"
     affiliate_mode: str = "disabled"
+    affiliate_links_enabled: bool = True
+    amazon_associate_tag: str = "pricepilot05f-21"
+    amazon_associate_country: str = "IN"
+    amazon_marketplace_domain: str = "amazon.in"
+    earnkaro_mode: str = "manual"
     admin_email: str = "admin@deallens.ai"
     admin_password: str = "DealLensAdmin123!"
     demo_mode: bool = True
@@ -36,6 +41,11 @@ def get_settings() -> Settings:
         jwt_secret=os.getenv("JWT_SECRET", "deallens-dev-secret"),
         next_public_site_url=os.getenv("NEXT_PUBLIC_SITE_URL", "http://localhost:3000"),
         affiliate_mode=os.getenv("AFFILIATE_MODE", "disabled"),
+        affiliate_links_enabled=os.getenv("AFFILIATE_LINKS_ENABLED", "true").lower() == "true",
+        amazon_associate_tag=os.getenv("AMAZON_ASSOCIATE_TAG", os.getenv("AMAZON_AFFILIATE_TAG", "pricepilot05f-21")),
+        amazon_associate_country=os.getenv("AMAZON_ASSOCIATE_COUNTRY", "IN"),
+        amazon_marketplace_domain=os.getenv("AMAZON_MARKETPLACE_DOMAIN", "amazon.in"),
+        earnkaro_mode=os.getenv("EARNKARO_MODE", "manual"),
         admin_email=os.getenv("ADMIN_EMAIL", "admin@deallens.ai"),
         admin_password=os.getenv("ADMIN_PASSWORD", "DealLensAdmin123!"),
         demo_mode=os.getenv("DEMO_MODE", "true").lower() == "true",

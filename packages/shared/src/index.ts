@@ -1,6 +1,8 @@
 export type ConnectorMode =
   | "mock"
   | "no_affiliate"
+  | "amazon_associates"
+  | "earnkaro_manual"
   | "affiliate_only"
   | "affiliate_api"
   | "official_api"
@@ -94,6 +96,13 @@ export interface MarketplaceOffer {
   last_updated_label: string;
   is_demo_data: boolean;
   sponsored?: boolean;
+  price_verified: boolean;
+  rating_verified: boolean;
+  stock_verified: boolean;
+  price_label: string;
+  rating_label: string;
+  source_label: string;
+  verification_source: string;
 }
 
 export interface ReviewInsights {
@@ -127,6 +136,15 @@ export interface ProductSummary {
   alternative_product_ids: string[];
   ai_summary: string;
   disclosures: string[];
+  similarity_score: number;
+  accuracy_score: number;
+  confidence: number;
+  match_label: string;
+  rejection_reason?: string | null;
+  ranking_reason?: string | null;
+  image_verified: boolean;
+  image_source: string;
+  price_source: string;
 }
 
 export interface SearchFilters {
@@ -153,6 +171,7 @@ export interface SearchRequest {
 
 export interface QueryIntent {
   intent: string;
+  product_name?: string | null;
   category?: string | null;
   subcategory?: string | null;
   brand?: string | null;
@@ -160,13 +179,16 @@ export interface QueryIntent {
   color?: string | null;
   size?: string | null;
   quantity?: string | null;
+  gender?: string | null;
   use_case?: string | null;
+  budget_min?: number | null;
   budget_max?: number | null;
   urgency?: string | null;
   location_required: boolean;
   marketplace_preference: string[];
   raw_query: string;
   storage?: string | null;
+  sort?: string | null;
 }
 
 export interface SearchResponse {
@@ -352,15 +374,47 @@ export interface AffiliateLinkResult {
   warning?: string | null;
 }
 
+export interface BuyLinkResolution {
+  success: boolean;
+  clicked_url: string;
+  original_url: string;
+  affiliate_url?: string | null;
+  affiliate_network?: string | null;
+  marketplace: string;
+  mode: ConnectorMode | string;
+  reason: string;
+  warning?: string | null;
+}
+
+export interface AffiliateLinkRecord {
+  id: string;
+  marketplace: string;
+  original_url: string;
+  affiliate_network: "Amazon Associates" | "EarnKaro" | "Flipkart Affiliate" | "Other" | string;
+  affiliate_url?: string | null;
+  affiliate_tag?: string | null;
+  product_title?: string | null;
+  product_id?: string | null;
+  candidate_id?: string | null;
+  status: "active" | "missing" | "broken" | "disabled" | string;
+  notes?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface OutboundClick {
   id: string;
+  trace_id?: string | null;
   user_id?: string | null;
   session_id?: string | null;
   product_id: string;
-  offer_id: string;
+  offer_id?: string | null;
+  candidate_id?: string | null;
   marketplace: string;
   original_url: string;
-  affiliate_url: string;
+  affiliate_url?: string | null;
+  clicked_url: string;
+  affiliate_network?: string | null;
   tracking_id?: string | null;
   campaign_id?: string | null;
   source_page: string;

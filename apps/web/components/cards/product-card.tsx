@@ -1,7 +1,7 @@
 "use client";
 
 import type { ProductSummary } from "@deallens/shared";
-import { Bell, Check, GitCompareArrows, ShieldCheck, Star } from "lucide-react";
+import { Bell, Check, GitCompareArrows, Info, ShieldCheck, Star } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -14,7 +14,21 @@ import { Card } from "@/components/ui/card";
 import { useAppStore } from "@/store/app-store";
 import { formatCurrency, formatOfferDisclosure } from "@/lib/utils";
 
-export function ProductCard({ product }: { product: ProductSummary }) {
+function affiliateLabel(marketplace: string, affiliateUrl?: string | null) {
+  const normalized = marketplace.toLowerCase();
+  if (normalized === "amazon") return "Amazon Associates";
+  if (affiliateUrl) return "Affiliate link";
+  if (["flipkart", "myntra", "ajio", "jiomart", "reliance_digital", "croma"].includes(normalized)) {
+    return "EarnKaro if configured";
+  }
+  return null;
+}
+
+function scorePercent(score: number) {
+  return `${Math.round(score * 100)}%`;
+}
+
+export function ProductCard({ product, traceId }: { product: ProductSummary; traceId?: string | null }) {
   const compareIds = useAppStore((state) => state.compareIds);
   const addCompare = useAppStore((state) => state.addCompare);
   const removeCompare = useAppStore((state) => state.removeCompare);
@@ -24,7 +38,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
     <Card className="group overflow-hidden border-border/70 bg-card/80">
       <div className="relative aspect-square overflow-hidden">
         <Image
-          src={product.image_url}
+          src={product.image_url || "/images/placeholders/product.svg"}
           alt={product.canonical_title}
           fill
           className="object-cover transition duration-500 group-hover:scale-105"
@@ -42,6 +56,12 @@ export function ProductCard({ product }: { product: ProductSummary }) {
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-3">
             <Badge>{product.best_offer.marketplace}</Badge>
+            <Badge tone={product.match_label === "Exact Match" || product.match_label === "Likely Match" ? "success" : "warning"}>
+              {product.match_label}
+            </Badge>
+            {affiliateLabel(product.best_offer.marketplace, product.best_offer.affiliate_url) ? (
+              <Badge tone="accent">{affiliateLabel(product.best_offer.marketplace, product.best_offer.affiliate_url)}</Badge>
+            ) : null}
             <div className="flex items-center gap-1 text-sm text-amber-500">
               <Star className="h-4 w-4 fill-current" />
               {product.best_offer.rating}
@@ -57,10 +77,14 @@ export function ProductCard({ product }: { product: ProductSummary }) {
           <div>
             <div className="text-muted-foreground">Best price</div>
             <div className="font-semibold text-foreground">{formatCurrency(product.best_offer.price)}</div>
+            <Badge tone={product.best_offer.price_verified ? "success" : product.best_offer.is_demo_data ? "warning" : "accent"} className="mt-1">
+              {product.best_offer.price_label}
+            </Badge>
           </div>
           <div>
-            <div className="text-muted-foreground">Deal score</div>
-            <div className="font-semibold text-foreground">{Math.round(product.best_offer.deal?.deal_score ?? 0)}/100</div>
+            <div className="text-muted-foreground">Accuracy</div>
+            <div className="font-semibold text-foreground">{scorePercent(product.accuracy_score)}</div>
+            <div className="text-xs text-muted-foreground">Similarity {scorePercent(product.similarity_score)}</div>
           </div>
           <div>
             <div className="text-muted-foreground">Delivery</div>
@@ -74,6 +98,21 @@ export function ProductCard({ product }: { product: ProductSummary }) {
             </div>
           </div>
         </div>
+        {process.env.NODE_ENV === "development" ? (
+          <details className="rounded-2xl border border-border/60 bg-muted/30 p-3 text-xs text-muted-foreground">
+            <summary className="flex cursor-pointer items-center gap-2 font-medium text-foreground">
+              <Info className="h-3.5 w-3.5" />
+              Why this result?
+            </summary>
+            <div className="mt-2 space-y-1">
+              <div>Accuracy: {scorePercent(product.accuracy_score)}</div>
+              <div>Similarity: {scorePercent(product.similarity_score)}</div>
+              <div>Source: {product.best_offer.source_label}</div>
+              <div>Image: {product.image_source}</div>
+              <div>{product.ranking_reason}</div>
+            </div>
+          </details>
+        ) : null}
         <div className="flex flex-wrap gap-2">
           <Button
             variant={isCompared ? "secondary" : "outline"}
@@ -99,6 +138,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
             </Button>
           </Link>
           <BuyButton
+            traceId={traceId}
             marketplace={product.best_offer.marketplace}
             productId={product.id}
             offerId={product.best_offer.id}
@@ -109,6 +149,8 @@ export function ProductCard({ product }: { product: ProductSummary }) {
         </div>
         <div className="text-xs text-muted-foreground">
           {product.best_offer.last_updated_label}. {formatOfferDisclosure(product.best_offer.is_demo_data)}
+          {" "}Final price, stock, delivery, and availability are confirmed on the seller website.
+          {" "}Product details may be incomplete or unverified unless provided by an approved API/feed.
         </div>
       </div>
     </Card>

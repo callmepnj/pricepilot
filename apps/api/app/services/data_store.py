@@ -9,6 +9,7 @@ from typing import Any
 
 from app.schemas.common import (
     AffiliateChecklistItem,
+    AffiliateLinkRecord,
     AffiliateProgram,
     AgentStep,
     AgentTrace,
@@ -22,6 +23,7 @@ from app.schemas.common import (
     SavedProductItem,
 )
 from app.services.mock_catalog import seed_catalog
+from app.services.search_quality import product_accuracy_validator
 
 
 DISCLOSURES = [
@@ -48,6 +50,8 @@ class InMemoryStore:
         self.search_history: list[dict[str, Any]] = []
         self.agent_traces: dict[str, AgentTrace] = {}
         self.outbound_clicks: list[OutboundClick] = []
+        self.affiliate_links: list[AffiliateLinkRecord] = self._seed_affiliate_links()
+        self.agent_affiliate_logs: list[dict[str, Any]] = []
         self.contact_messages: list[dict[str, Any]] = []
         self.bot_runs: list[BotRun] = []
 
@@ -59,14 +63,13 @@ class InMemoryStore:
             for marketplace, price, mrp, rating, review_count, seller, seller_rating, trust, delivery in raw["offers"]:
                 offer_id = f"offer-{raw['id']}-{marketplace}"
                 mode = self.connector_configs.get(marketplace, {}).get("mode", "mock")
-                offers.append(
-                    MarketplaceOffer(
+                offer = MarketplaceOffer(
                         id=offer_id,
                         product_id=raw["id"],
                         marketplace=marketplace,
                         marketplace_product_id=f"{marketplace}-{raw['id']}",
                         title_on_marketplace=raw["canonical_title"],
-                        product_url=f"https://example.com/{marketplace}/{raw['id']}",
+                        product_url=self._product_url(marketplace, raw["id"], raw["canonical_title"]),
                         affiliate_url=None,
                         price=price,
                         mrp=mrp,
@@ -88,10 +91,10 @@ class InMemoryStore:
                         last_checked_at=now,
                         data_source=mode,
                         last_updated_label="Updated a few minutes ago",
-                        is_demo_data=mode == "mock",
+                        is_demo_data=True,
                         sponsored=False,
                     )
-                )
+                offers.append(product_accuracy_validator.enrich_offer(offer))
             best_offer = min(offers, key=lambda offer: offer.price)
             products[raw["id"]] = ProductSummary(
                 id=raw["id"],
@@ -120,22 +123,46 @@ class InMemoryStore:
             )
         return products
 
+    def _product_url(self, marketplace: str, product_id: str, title: str) -> str:
+        slugs = "".join(char.lower() if char.isalnum() else "-" for char in title).strip("-")
+        amazon_asins = {
+            "prod-iphone-15-128-black": "B0CHX1W1XY",
+            "prod-samsung-s24": "B0CQYMMP94",
+            "prod-macbook-air-m2": "B0B3C2R8MP",
+            "prod-headphones": "B09GFPVD9Y",
+            "prod-smartwatch": "B0B7WZ1G5K",
+        }
+        marketplace_urls = {
+            "amazon": f"https://www.amazon.in/dp/{amazon_asins.get(product_id, 'B0CHX1W1XY')}",
+            "flipkart": f"https://www.flipkart.com/{slugs}/p/{product_id}",
+            "myntra": f"https://www.myntra.com/{slugs}/{product_id}",
+            "ajio": f"https://www.ajio.com/{slugs}/p/{product_id}",
+            "jiomart": f"https://www.jiomart.com/p/{slugs}/{product_id}",
+            "reliance_digital": f"https://www.reliancedigital.in/{slugs}/p/{product_id}",
+            "croma": f"https://www.croma.com/{slugs}/p/{product_id}",
+            "nykaa": f"https://www.nykaa.com/{slugs}/p/{product_id}",
+            "bigbasket": f"https://www.bigbasket.com/pd/{product_id}/{slugs}/",
+            "blinkit": f"https://blinkit.com/prn/{slugs}/prid/{product_id}",
+            "zepto": f"https://www.zeptonow.com/pn/{slugs}/pvid/{product_id}",
+        }
+        return marketplace_urls.get(marketplace, f"https://example.com/{marketplace}/{product_id}")
+
     def _seed_connector_configs(self) -> dict[str, dict[str, Any]]:
         base = {
-            "amazon": {"mode": "no_affiliate", "supports_pincode": False, "supports_affiliate": True},
-            "flipkart": {"mode": "no_affiliate", "supports_pincode": False, "supports_affiliate": True},
-            "myntra": {"mode": "mock", "supports_pincode": False, "supports_affiliate": False},
-            "ajio": {"mode": "mock", "supports_pincode": False, "supports_affiliate": False},
-            "tatacliq": {"mode": "mock", "supports_pincode": False, "supports_affiliate": False},
-            "croma": {"mode": "no_affiliate", "supports_pincode": False, "supports_affiliate": False},
-            "reliance_digital": {"mode": "mock", "supports_pincode": False, "supports_affiliate": False},
-            "nykaa": {"mode": "mock", "supports_pincode": False, "supports_affiliate": False},
-            "meesho": {"mode": "mock", "supports_pincode": False, "supports_affiliate": False},
-            "jiomart": {"mode": "mock", "supports_pincode": True, "supports_affiliate": False},
-            "bigbasket": {"mode": "mock", "supports_pincode": True, "supports_affiliate": False},
-            "blinkit": {"mode": "mock", "supports_pincode": True, "supports_affiliate": False},
-            "zepto": {"mode": "mock", "supports_pincode": True, "supports_affiliate": False},
-            "swiggy_instamart": {"mode": "mock", "supports_pincode": True, "supports_affiliate": False},
+            "amazon": {"mode": "amazon_associates", "supports_pincode": False, "supports_affiliate": True},
+            "flipkart": {"mode": "earnkaro_manual", "supports_pincode": False, "supports_affiliate": True},
+            "myntra": {"mode": "earnkaro_manual", "supports_pincode": False, "supports_affiliate": True},
+            "ajio": {"mode": "earnkaro_manual", "supports_pincode": False, "supports_affiliate": True},
+            "tatacliq": {"mode": "earnkaro_manual", "supports_pincode": False, "supports_affiliate": True},
+            "croma": {"mode": "earnkaro_manual", "supports_pincode": False, "supports_affiliate": True},
+            "reliance_digital": {"mode": "earnkaro_manual", "supports_pincode": False, "supports_affiliate": True},
+            "nykaa": {"mode": "earnkaro_manual", "supports_pincode": False, "supports_affiliate": True},
+            "meesho": {"mode": "earnkaro_manual", "supports_pincode": False, "supports_affiliate": True},
+            "jiomart": {"mode": "earnkaro_manual", "supports_pincode": True, "supports_affiliate": True},
+            "bigbasket": {"mode": "earnkaro_manual", "supports_pincode": True, "supports_affiliate": True},
+            "blinkit": {"mode": "earnkaro_manual", "supports_pincode": True, "supports_affiliate": True},
+            "zepto": {"mode": "earnkaro_manual", "supports_pincode": True, "supports_affiliate": True},
+            "swiggy_instamart": {"mode": "earnkaro_manual", "supports_pincode": True, "supports_affiliate": True},
             "local_store": {"mode": "merchant_upload", "supports_pincode": True, "supports_affiliate": False},
         }
         now = datetime.now(UTC).isoformat()
@@ -179,6 +206,50 @@ class InMemoryStore:
                 updated_at=now,
             )
             for name, marketplace in seeds
+        ]
+
+    def _seed_affiliate_links(self) -> list[AffiliateLinkRecord]:
+        now = datetime.now(UTC).isoformat()
+        seeds = [
+            (
+                "flipkart",
+                self._product_url("flipkart", "prod-iphone-15-128-black", "Apple iPhone 15 128GB Black"),
+                "https://fktr.in/ktOtSBV",
+                "Apple iPhone 15 128GB Black",
+                "prod-iphone-15-128-black",
+            ),
+            (
+                "ajio",
+                self._product_url("ajio", "prod-womens-kurti", "Anouk Women Printed Kurti"),
+                "https://aijio.in/Vzc9rtr",
+                "Anouk Women Printed Kurti",
+                "prod-womens-kurti",
+            ),
+            (
+                "myntra",
+                self._product_url("myntra", "prod-nike-pegasus", "Nike Revolution Running Shoes"),
+                "https://myntr.it/4s6cxln",
+                "Nike Revolution Running Shoes",
+                "prod-nike-pegasus",
+            ),
+        ]
+        return [
+            AffiliateLinkRecord(
+                id=str(uuid.uuid4()),
+                marketplace=marketplace,
+                original_url=original_url,
+                affiliate_network="EarnKaro",
+                affiliate_url=affiliate_url,
+                affiliate_tag=None,
+                product_title=product_title,
+                product_id=product_id,
+                candidate_id=None,
+                status="active",
+                notes="Seeded from manually generated EarnKaro profit link for MVP testing.",
+                created_at=now,
+                updated_at=now,
+            )
+            for marketplace, original_url, affiliate_url, product_title, product_id in seeds
         ]
 
     def _seed_affiliate_checklist(self) -> list[AffiliateChecklistItem]:
@@ -460,13 +531,17 @@ class InMemoryStore:
     def record_outbound_click(self, payload: dict[str, Any], ip: str | None, user_agent: str | None) -> OutboundClick:
         click = OutboundClick(
             id=str(uuid.uuid4()),
+            trace_id=payload.get("trace_id"),
             user_id=payload.get("user_id"),
             session_id=payload.get("session_id"),
             product_id=payload["product_id"],
-            offer_id=payload["offer_id"],
+            offer_id=payload.get("offer_id") or payload.get("candidate_id"),
+            candidate_id=payload.get("candidate_id") or payload.get("offer_id"),
             marketplace=payload["marketplace"],
             original_url=payload["original_url"],
-            affiliate_url=payload["affiliate_url"],
+            affiliate_url=payload.get("affiliate_url"),
+            clicked_url=payload.get("clicked_url") or payload.get("affiliate_url") or payload["original_url"],
+            affiliate_network=payload.get("affiliate_network"),
             tracking_id=payload.get("tracking_id"),
             campaign_id=payload.get("campaign_id"),
             source_page=payload["source_page"],
@@ -477,6 +552,25 @@ class InMemoryStore:
             conversion_status="clicked",
         )
         self.outbound_clicks.insert(0, click)
+        if click.trace_id:
+            self.add_affiliate_log(
+                click.trace_id,
+                {
+                    "step_name": "OutboundClickRecorded",
+                    "marketplace": click.marketplace,
+                    "product_id": click.product_id,
+                    "offer_id": click.offer_id,
+                    "candidate_id": click.candidate_id,
+                    "mode": "outbound_click",
+                    "original_url": click.original_url,
+                    "affiliate_url": click.affiliate_url,
+                    "clicked_url": click.clicked_url,
+                    "affiliate_network": click.affiliate_network,
+                    "status": "success",
+                    "warning": None,
+                    "error_message": None,
+                },
+            )
         return click
 
     def _hash_value(self, value: str) -> str:
@@ -524,7 +618,76 @@ class InMemoryStore:
         item.updated_at = datetime.now(UTC).isoformat()
         return item
 
+    def list_affiliate_links(self) -> list[AffiliateLinkRecord]:
+        return sorted(self.affiliate_links, key=lambda item: item.updated_at, reverse=True)
+
+    def create_affiliate_link(self, payload: dict[str, Any]) -> AffiliateLinkRecord:
+        now = datetime.now(UTC).isoformat()
+        item = AffiliateLinkRecord(
+            id=str(uuid.uuid4()),
+            marketplace=payload["marketplace"],
+            original_url=payload["original_url"],
+            affiliate_network=payload["affiliate_network"],
+            affiliate_url=payload.get("affiliate_url"),
+            affiliate_tag=payload.get("affiliate_tag"),
+            product_title=payload.get("product_title"),
+            product_id=payload.get("product_id"),
+            candidate_id=payload.get("candidate_id"),
+            status=payload.get("status", "active"),
+            notes=payload.get("notes"),
+            created_at=now,
+            updated_at=now,
+        )
+        self.affiliate_links.insert(0, item)
+        return item
+
+    def update_affiliate_link(self, link_id: str, payload: dict[str, Any]) -> AffiliateLinkRecord:
+        item = next(link for link in self.affiliate_links if link.id == link_id)
+        for key, value in payload.items():
+            if value is not None and hasattr(item, key):
+                setattr(item, key, value)
+        item.updated_at = datetime.now(UTC).isoformat()
+        return item
+
+    def delete_affiliate_link(self, link_id: str) -> AffiliateLinkRecord:
+        item = next(link for link in self.affiliate_links if link.id == link_id)
+        item.status = "disabled"
+        item.updated_at = datetime.now(UTC).isoformat()
+        return item
+
+    def find_affiliate_link(self, marketplace: str, original_url: str, affiliate_network: str | None = None) -> AffiliateLinkRecord | None:
+        marketplace_key = marketplace.lower()
+        for item in self.affiliate_links:
+            if item.status != "active":
+                continue
+            if item.marketplace.lower() != marketplace_key:
+                continue
+            if item.original_url != original_url:
+                continue
+            if affiliate_network and item.affiliate_network.lower() != affiliate_network.lower():
+                continue
+            return item
+        return None
+
     def add_affiliate_log(self, trace_id: str, record: dict[str, Any]) -> None:
+        log = {
+            "id": str(uuid.uuid4()),
+            "trace_id": trace_id or None,
+            "marketplace": record.get("marketplace"),
+            "product_id": record.get("product_id"),
+            "offer_id": record.get("offer_id") or record.get("candidate_id"),
+            "candidate_id": record.get("candidate_id") or record.get("offer_id"),
+            "mode": record.get("mode"),
+            "original_url": record.get("original_url"),
+            "affiliate_url": record.get("affiliate_url"),
+            "clicked_url": record.get("clicked_url"),
+            "affiliate_network": record.get("affiliate_network"),
+            "status": record.get("status", "success"),
+            "warning": record.get("warning"),
+            "error_message": record.get("error_message"),
+            "created_at": datetime.now(UTC).isoformat(),
+        }
+        self.agent_affiliate_logs.insert(0, log)
         trace = self.agent_traces.get(trace_id)
         if not trace:
             return
@@ -532,13 +695,22 @@ class InMemoryStore:
             AgentStep(
                 id=str(uuid.uuid4()),
                 trace_id=trace_id,
-                agent_name="AffiliateLinkService",
-                step_name="generate_affiliate_link",
-                input_json={"marketplace": record["marketplace"], "product_id": record["product_id"], "offer_id": record["offer_id"]},
-                output_json={"affiliate_url": record["affiliate_url"]},
-                decision_json={"mode": record["mode"], "status": record["status"], "warning": record.get("warning")},
+                agent_name="BuyLinkResolver",
+                step_name=record.get("step_name", "AffiliateAction"),
+                input_json={
+                    "marketplace": record.get("marketplace"),
+                    "product_id": record.get("product_id"),
+                    "candidate_id": record.get("candidate_id") or record.get("offer_id"),
+                    "original_url": record.get("original_url"),
+                },
+                output_json={
+                    "affiliate_url": record.get("affiliate_url"),
+                    "clicked_url": record.get("clicked_url"),
+                    "affiliate_network": record.get("affiliate_network"),
+                },
+                decision_json={"mode": record.get("mode"), "status": record.get("status"), "warning": record.get("warning")},
                 confidence=0.99,
-                status=record["status"],
+                status=record.get("status", "success"),
                 error_message=record.get("error_message"),
                 latency_ms=0,
                 created_at=datetime.now(UTC),

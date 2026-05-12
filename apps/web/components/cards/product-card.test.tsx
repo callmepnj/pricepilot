@@ -18,20 +18,27 @@ vi.mock("next/link", () => ({
 
 vi.mock("@/lib/api", () => ({
   getSaved: vi.fn(async () => ({ items: [] })),
-  generateAffiliateLink: vi.fn(async () => ({
-    affiliate_url: "https://example.com/buy",
+  resolveAffiliateLink: vi.fn(async () => ({
+    success: true,
+    clicked_url: "https://example.com/buy?tag=pricepilot05f-21",
     original_url: "https://example.com/buy",
+    affiliate_url: "https://example.com/buy?tag=pricepilot05f-21",
+    affiliate_network: "Amazon Associates",
     marketplace: "amazon",
-    mode: "no_affiliate",
-    generated_at: new Date().toISOString()
+    mode: "amazon_associates",
+    reason: "Amazon tag applied"
   })),
   recordOutboundClick: vi.fn(async () => ({
     id: "click-1",
+    success: true,
+    redirect_url: "https://example.com/buy?tag=pricepilot05f-21",
     marketplace: "amazon",
     product_id: "prod-1",
     offer_id: "offer-1",
     original_url: "https://example.com/buy",
-    affiliate_url: "https://example.com/buy",
+    affiliate_url: "https://example.com/buy?tag=pricepilot05f-21",
+    clicked_url: "https://example.com/buy?tag=pricepilot05f-21",
+    affiliate_network: "Amazon Associates",
     source_page: "search",
     clicked_at: new Date().toISOString(),
     user_agent_hash: "ua",
@@ -105,9 +112,25 @@ const product: ProductSummary = {
     },
     data_source: "mock",
     last_updated_label: "Updated a few minutes ago",
-    is_demo_data: true
+    is_demo_data: true,
+    price_verified: false,
+    rating_verified: false,
+    stock_verified: false,
+    price_label: "Demo price",
+    rating_label: "Demo rating",
+    source_label: "Mock/demo data",
+    verification_source: "mock"
   },
-  offers: []
+  offers: [],
+  similarity_score: 0.94,
+  accuracy_score: 0.92,
+  confidence: 0.92,
+  match_label: "Likely Match",
+  rejection_reason: null,
+  ranking_reason: "Likely Match: accuracy 0.92",
+  image_verified: true,
+  image_source: "approved_placeholder",
+  price_source: "mock"
 };
 
 describe("ProductCard", () => {
@@ -124,12 +147,14 @@ describe("ProductCard", () => {
     expect(screen.getByText("Apple iPhone 15 128GB Black")).toBeInTheDocument();
     expect(screen.getByText("amazon")).toBeInTheDocument();
     expect(screen.getByText(/Updated a few minutes ago/)).toBeInTheDocument();
+    expect(screen.getByText("Likely Match")).toBeInTheDocument();
+    expect(screen.getByText("Demo price")).toBeInTheDocument();
   });
 
   it("renders compare, save, alert, and buy actions", () => {
     expect(screen.getByRole("button", { name: /compare/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /save/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /price alert/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /buy now/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /view on amazon/i })).toBeInTheDocument();
   });
 });

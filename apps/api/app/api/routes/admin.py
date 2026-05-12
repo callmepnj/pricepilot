@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse
 
 from app.core.auth import require_admin
-from app.schemas.search import BotPatchRequest, IntegrationModePatchRequest
+from app.schemas.search import AffiliateLinkTestRequest, AffiliateLinkUpsertRequest, BotPatchRequest, IntegrationModePatchRequest
+from app.services.affiliate.link_service import buy_link_resolver
 from app.services.data_store import store
 
 router = APIRouter()
@@ -440,6 +441,54 @@ async def affiliate_programs(_: dict = Depends(require_admin)) -> list[dict]:
 @router.get("/admin/outbound-clicks")
 async def outbound_clicks(_: dict = Depends(require_admin)) -> dict:
     return {"clicks": [click.model_dump() for click in store.outbound_clicks]}
+
+
+@router.get("/admin/affiliate-links")
+async def affiliate_links(_: dict = Depends(require_admin)) -> dict:
+    return {"links": [link.model_dump() for link in store.list_affiliate_links()]}
+
+
+@router.post("/admin/affiliate-links")
+async def create_affiliate_link(payload: AffiliateLinkUpsertRequest, _: dict = Depends(require_admin)) -> dict:
+    return store.create_affiliate_link(payload.model_dump()).model_dump()
+
+
+@router.patch("/admin/affiliate-links/{link_id}")
+async def update_affiliate_link(link_id: str, payload: dict, _: dict = Depends(require_admin)) -> dict:
+    try:
+        return store.update_affiliate_link(link_id, payload).model_dump()
+    except StopIteration as error:
+        raise HTTPException(status_code=404, detail="Affiliate link not found") from error
+
+
+@router.delete("/admin/affiliate-links/{link_id}")
+async def delete_affiliate_link(link_id: str, _: dict = Depends(require_admin)) -> dict:
+    try:
+        return store.delete_affiliate_link(link_id).model_dump()
+    except StopIteration as error:
+        raise HTTPException(status_code=404, detail="Affiliate link not found") from error
+
+
+@router.post("/admin/affiliate-links/test")
+async def test_affiliate_link(payload: AffiliateLinkTestRequest, _: dict = Depends(require_admin)) -> dict:
+    try:
+        result = buy_link_resolver.resolve(
+            trace_id=None,
+            product_id="admin-test",
+            candidate_id="admin-test",
+            marketplace=payload.marketplace,
+            original_url=payload.original_url,
+            source_page="admin_affiliate_links",
+        )
+        return {
+            "success": result.success,
+            "resolved_url": result.clicked_url,
+            "affiliate_network": result.affiliate_network,
+            "mode": result.mode,
+            "warning": result.warning,
+        }
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 @router.get("/admin/integration-modes")

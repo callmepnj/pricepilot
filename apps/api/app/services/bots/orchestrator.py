@@ -14,6 +14,7 @@ from app.services.bots.query_bot import QueryUnderstandingBot
 from app.services.bots.recommendation_bot import RecommendationBot
 from app.services.data_store import DISCLOSURES, store
 from app.services.deal_scoring import deal_scoring_agent
+from app.services.search_quality import product_accuracy_validator
 
 
 BOT_NAME_MAP = {
@@ -122,13 +123,41 @@ class MainShoppingBrainBot(ShoppingBot):
         deduper = DeduplicationBot(self.trace_id)
         deduped = await deduper.run({"products": normalized["products"]})
 
-        filtered = self._apply_filters([ProductSummary.model_validate(item) for item in deduped["products"]], payload.filters)
+        quality_checked, quality_decisions = product_accuracy_validator.apply(
+            [ProductSummary.model_validate(item) for item in deduped["products"]],
+            payload.query,
+            intent,
+        )
+        self.record_state(
+            step_name="validate_product_accuracy",
+            input_json={"query": payload.query, "candidate_count": len(deduped["products"])},
+            output_json={"accepted_count": len(quality_checked), "decisions": quality_decisions},
+            decision_json={"minimum_score": product_accuracy_validator.minimum_score},
+            confidence=0.92,
+            status="success",
+        )
+
+        filtered = self._apply_filters(quality_checked, payload.filters)
         ranked = deal_scoring_agent.rank_products(filtered, payload.sort)
         self.record_state(
             step_name="rank_products",
             input_json={"sort": payload.sort, "product_count": len(filtered)},
-            output_json={"ranked_ids": [product.id for product in ranked]},
-            decision_json={"sort": payload.sort},
+            output_json={
+                "ranked_ids": [product.id for product in ranked],
+                "ranking_reasons": [
+                    {
+                        "product_id": product.id,
+                        "sort_position": index + 1,
+                        "accuracy_score": product.accuracy_score,
+                        "similarity_score": product.similarity_score,
+                        "best_offer": product.best_offer.marketplace if product.offers else None,
+                        "price_label": product.best_offer.price_label if product.offers else None,
+                        "reason_shown": product.ranking_reason,
+                    }
+                    for index, product in enumerate(ranked)
+                ],
+            },
+            decision_json={"sort": payload.sort, "price_sort_rule": "numeric price, missing last, verified preference, accuracy/similarity tie-breaks"},
             confidence=0.95,
             status="success",
         )

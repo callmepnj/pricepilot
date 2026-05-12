@@ -140,6 +140,22 @@ Mode resolution policy:
 - Does not claim tracking when no tag or ID exists
 - Safe default for MVP
 
+### Amazon Associates mode
+
+- Set `AMAZON_ASSOCIATE_TAG=pricepilot05f-21` in `.env`.
+- Amazon India URLs on `amazon.in` are resolved by `BuyLinkResolver`.
+- The resolver preserves safe existing query params and adds or replaces `tag=pricepilot05f-21`.
+- No Amazon PA API keys are required for this MVP link flow.
+- Do not claim Amazon prices are verified unless an approved official API/feed provides that data.
+
+### EarnKaro manual mode
+
+- Set `EARNKARO_MODE=manual`.
+- Create a Profit Link inside EarnKaro, then paste it into `/admin/affiliate-links`.
+- Store the original seller URL and the EarnKaro Profit Link separately.
+- Flipkart, Myntra, AJIO, JioMart, Reliance Digital, Croma, and other supported sellers use the manual EarnKaro URL only when an active mapping exists.
+- If no mapping exists, the Buy button falls back to the original seller URL.
+
 ### Affiliate-only mode
 
 - Uses stored/manual/feed product data
@@ -194,6 +210,7 @@ Admin pages:
 - `/admin/agent-state`
 - `/admin/affiliate-readiness`
 - `/admin/affiliate-programs`
+- `/admin/affiliate-links`
 - `/admin/outbound-clicks`
 - `/admin/integration-modes`
 
@@ -327,10 +344,12 @@ npm run lint
 
 ## How to add an affiliate ID
 
-1. Add the relevant env var in `.env`.
-2. Switch the marketplace integration mode from `no_affiliate` to `affiliate_only` or `affiliate_api`.
-3. Verify `POST /api/affiliate/generate-link`.
-4. Confirm outbound click logging in `/admin/outbound-clicks`.
+1. Add `AMAZON_ASSOCIATE_TAG=pricepilot05f-21` for Amazon Associates India.
+2. Add `AFFILIATE_LINKS_ENABLED=true` and `EARNKARO_MODE=manual`.
+3. Use `/admin/affiliate-links` to paste EarnKaro manual Profit Links for Flipkart, Myntra, AJIO, JioMart, Reliance Digital, and similar sellers.
+4. Test Amazon with `POST /api/admin/affiliate-links/test` and `https://www.amazon.in/dp/B0CHX1W1XY`.
+5. Confirm outbound click logging in `/admin/outbound-clicks`.
+6. Do not hardcode real API keys. Affiliate tags may appear in final outbound URLs, but configuration should be environment-based.
 
 ## How to disable a marketplace
 
