@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useAppStore } from "@/store/app-store";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatOfferDisclosure } from "@/lib/utils";
 
 export function ProductCard({ product }: { product: ProductSummary }) {
   const compareIds = useAppStore((state) => state.compareIds);
@@ -104,10 +104,11 @@ export function ProductCard({ product }: { product: ProductSummary }) {
             offerId={product.best_offer.id}
             originalUrl={product.best_offer.product_url}
             sourcePage="search"
+            isDemoData={product.best_offer.is_demo_data}
           />
         </div>
         <div className="text-xs text-muted-foreground">
-          {product.best_offer.last_updated_label}. Final price and availability are confirmed on the seller website.
+          {product.best_offer.last_updated_label}. {formatOfferDisclosure(product.best_offer.is_demo_data)}
         </div>
       </div>
     </Card>

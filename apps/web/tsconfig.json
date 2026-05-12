@@ -11,15 +11,18 @@
       "@/*": [
         "./*"
       ],
+      "@deallens/shared": [
+        "../../packages/shared/src/index.ts"
+      ],
       "@deallens/shared/*": [
         "../../packages/shared/src/*"
       ]
     }
   },
   "include": [
-    "next-env.d.ts",
     "**/*.ts",
     "**/*.tsx",
+    "next-env.d.ts",
     ".next/types/**/*.ts"
   ],
   "exclude": [

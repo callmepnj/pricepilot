@@ -46,11 +46,21 @@ export interface DealBreakdown {
   price_history_score: number;
 }
 
+export type SpecificationValue =
+  | string
+  | number
+  | boolean
+  | null
+  | SpecificationValue[]
+  | { [key: string]: SpecificationValue };
+
 export interface PricePoint {
   captured_at: string;
   price: number;
   mrp: number;
 }
+
+export type PriceHistoryPoint = PricePoint;
 
 export interface MarketplaceOffer {
   id: string;
@@ -107,7 +117,7 @@ export interface ProductSummary {
   size?: string | null;
   quantity?: string | null;
   unit?: string | null;
-  specifications: Record<string, string>;
+  specifications: Record<string, SpecificationValue>;
   tags: string[];
   best_offer: MarketplaceOffer;
   offers: MarketplaceOffer[];
@@ -130,6 +140,15 @@ export interface SearchFilters {
   availability?: string;
   discount_min?: number;
   return_policy?: string;
+}
+
+export interface SearchRequest {
+  query: string;
+  pincode?: string | null;
+  category?: string | null;
+  filters?: SearchFilters;
+  sort?: string;
+  user_id?: string | null;
 }
 
 export interface QueryIntent {
@@ -376,4 +395,19 @@ export interface ContactMessage {
 export interface AuthResponse {
   access_token: string;
   token_type: "bearer";
+}
+
+export interface IntegrationModeRow {
+  id: string;
+  marketplace: string;
+  status: string;
+  mode: ConnectorMode;
+  auth_type: string;
+  rate_limit_per_minute: number;
+  supports_pincode: boolean;
+  supports_affiliate: boolean;
+  requires_partner_access: boolean;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
 }

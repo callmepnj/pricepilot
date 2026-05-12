@@ -19,6 +19,9 @@
     "incremental": true,
     "baseUrl": ".",
     "paths": {
+      "@deallens/shared": [
+        "packages/shared/src/index.ts"
+      ],
       "@deallens/shared/*": [
         "packages/shared/src/*"
       ]

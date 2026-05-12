@@ -1,5 +1,6 @@
 import React from "react";
 
+import type { ProductSummary } from "@deallens/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductCard } from "@/components/cards/product-card";
 
 vi.mock("next/image", () => ({
+  // eslint-disable-next-line @next/next/no-img-element
   default: (props: Record<string, unknown>) => <img alt={String(props.alt)} />
 }));
 
@@ -38,7 +40,7 @@ vi.mock("@/lib/api", () => ({
   }))
 }));
 
-const product = {
+const product: ProductSummary = {
   id: "prod-1",
   canonical_title: "Apple iPhone 15 128GB Black",
   brand: "Apple",
@@ -113,7 +115,7 @@ describe("ProductCard", () => {
     const queryClient = new QueryClient();
     render(
       <QueryClientProvider client={queryClient}>
-        <ProductCard product={product as never} />
+        <ProductCard product={product} />
       </QueryClientProvider>
     );
   });

@@ -29,7 +29,7 @@ export function Footer() {
             No scraping or anti-bot bypassing. Marketplace integrations are modular and designed for official or licensed access paths.
           </p>
           <p className="mt-3 text-xs">
-            Some links may be affiliate links. If you purchase through them, we may earn a commission at no extra cost to you. Prices, stock, ratings, delivery, and final offers may change on the seller website.
+            Some links may be affiliate links. If you purchase through them, we may earn a commission at no extra cost to you. Prices, stock, ratings, delivery, and final offers may change on the marketplace listing. Demo/mock offers must be verified against a live merchant listing before purchase.
           </p>
         </div>
       </div>

@@ -226,7 +226,7 @@ export function SearchShell() {
             </AnimatePresence>
           </div>
           <Card className="space-y-2 p-4 text-sm text-muted-foreground">
-            <div>Some links may be affiliate links. Final price, stock, ratings, and delivery may change on the seller website.</div>
+            <div>Some links may be affiliate links. Final price, stock, ratings, and delivery may change on the marketplace listing.</div>
             <div>Mock/demo data is shown where marketplace integrations are still in development mode.</div>
           </Card>
         </div>

@@ -31,16 +31,16 @@ export default function AdminIntegrationModesPage() {
       </div>
       <div className="grid gap-4">
         {modesQuery.data?.map((mode) => (
-          <Card key={String(mode.marketplace)} className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
+          <Card key={mode.marketplace} className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
             <div>
-              <div className="font-medium capitalize">{String(mode.marketplace)}</div>
-              <div className="text-sm text-muted-foreground">Current mode: {String(mode.mode)}</div>
+              <div className="font-medium capitalize">{mode.marketplace}</div>
+              <div className="text-sm text-muted-foreground">Current mode: {mode.mode}</div>
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" onClick={() => mutation.mutate({ marketplace: String(mode.marketplace), mode: "mock" })}>
+              <Button variant="outline" onClick={() => mutation.mutate({ marketplace: mode.marketplace, mode: "mock" })}>
                 Mock
               </Button>
-              <Button variant="outline" onClick={() => mutation.mutate({ marketplace: String(mode.marketplace), mode: "no_affiliate" })}>
+              <Button variant="outline" onClick={() => mutation.mutate({ marketplace: mode.marketplace, mode: "no_affiliate" })}>
                 No affiliate
               </Button>
             </div>

@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 class Settings(BaseModel):
     app_env: str = "development"
+    storage_mode: str = "in_memory"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
     redis_url: str = "redis://localhost:6379/0"
     database_url: str = "postgresql+psycopg://postgres:postgres@localhost:5432/deallens"
@@ -25,6 +26,7 @@ def get_settings() -> Settings:
     cors = os.getenv("CORS_ORIGINS", "http://localhost:3000")
     return Settings(
         app_env=os.getenv("APP_ENV", "development"),
+        storage_mode=os.getenv("STORAGE_MODE", "in_memory"),
         cors_origins=[item.strip() for item in cors.split(",") if item.strip()],
         redis_url=os.getenv("REDIS_URL", "redis://localhost:6379/0"),
         database_url=os.getenv("DATABASE_URL", "postgresql+psycopg://postgres:postgres@localhost:5432/deallens"),

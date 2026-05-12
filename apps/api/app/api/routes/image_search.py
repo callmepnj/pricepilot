@@ -20,6 +20,8 @@ async def image_search(
     if image.content_type not in {"image/jpeg", "image/png", "image/webp"}:
         raise HTTPException(status_code=400, detail="Unsupported image type")
     payload = await image.read()
+    if not payload:
+        raise HTTPException(status_code=400, detail="Image file is empty")
     size_mb = len(payload) / (1024 * 1024)
     if size_mb > settings.max_image_size_mb:
         raise HTTPException(status_code=400, detail="Image exceeds size limit")

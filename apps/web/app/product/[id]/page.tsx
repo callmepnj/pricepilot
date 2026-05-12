@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Bell, ExternalLink, ShieldCheck, Star } from "lucide-react";
+import { Bell, ShieldCheck, Star } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -14,7 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getPriceHistory, getProduct } from "@/lib/api";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatOfferDisclosure, formatSpecValue } from "@/lib/utils";
 import { useAppStore } from "@/store/app-store";
 
 export default function ProductDetailPage() {
@@ -95,11 +95,13 @@ export default function ProductDetailPage() {
               offerId={product.best_offer.id}
               originalUrl={product.best_offer.product_url}
               sourcePage="product"
+              isDemoData={product.best_offer.is_demo_data}
               label={`Buy on ${product.best_offer.marketplace}`}
             />
           </div>
           <div className="rounded-3xl border border-amber-500/20 bg-amber-500/10 p-4 text-sm text-muted-foreground">
-            Final price and availability are confirmed on the seller’s official website. Some links may be affiliate links.
+            Final price and availability should be verified on the marketplace listing before purchase. Some links may be affiliate links.{" "}
+            {product.best_offer.is_demo_data ? "This offer is currently running in demo/mock mode." : ""}
           </div>
         </div>
       </div>
@@ -128,10 +130,16 @@ export default function ProductDetailPage() {
               </div>
             </div>
           ) : null}
+          <div className="text-sm text-muted-foreground">
+            Price intelligence and fake-discount signals are informational only and may rely on limited or demo data in this MVP.
+          </div>
         </Card>
         <Card className="space-y-5 p-6">
           <div className="font-display text-2xl font-semibold">Review AI summary</div>
           <p className="text-muted-foreground">{product.review_insights.summary}</p>
+          <div className="text-sm text-muted-foreground">
+            AI-generated review insights may miss nuance, vary by source quality, and should not replace checking the underlying marketplace reviews.
+          </div>
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <div className="mb-2 font-medium">Pros</div>
@@ -179,6 +187,7 @@ export default function ProductDetailPage() {
                 ))}
                 <span className="text-xs text-muted-foreground">{offer.last_updated_label}</span>
               </div>
+              <div className="mt-3 text-xs text-muted-foreground">{formatOfferDisclosure(offer.is_demo_data)}</div>
             </div>
           ))}
         </Card>
@@ -188,7 +197,7 @@ export default function ProductDetailPage() {
             {Object.entries(product.specifications).map(([key, value]) => (
               <div key={key} className="flex items-center justify-between rounded-3xl bg-muted/50 p-4 text-sm">
                 <span className="text-muted-foreground">{key}</span>
-                <span className="font-medium">{value}</span>
+                <span className="font-medium">{formatSpecValue(value)}</span>
               </div>
             ))}
           </div>

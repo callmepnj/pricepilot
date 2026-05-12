@@ -95,7 +95,7 @@ class ProductSummary(BaseModel):
     size: str | None = None
     quantity: str | None = None
     unit: str | None = None
-    specifications: dict[str, str]
+    specifications: dict[str, Any]
     tags: list[str]
     best_offer: MarketplaceOffer
     offers: list[MarketplaceOffer]

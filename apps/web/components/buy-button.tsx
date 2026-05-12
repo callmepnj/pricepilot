@@ -12,6 +12,7 @@ export function BuyButton({
   offerId,
   originalUrl,
   sourcePage,
+  isDemoData = false,
   label = "Buy Now"
 }: {
   marketplace: string;
@@ -19,6 +20,7 @@ export function BuyButton({
   offerId: string;
   originalUrl: string;
   sourcePage: string;
+  isDemoData?: boolean;
   label?: string;
 }) {
   return (
@@ -43,7 +45,7 @@ export function BuyButton({
             source_page: sourcePage,
             referrer: typeof window !== "undefined" ? window.location.href : undefined
           });
-          toast.success("Final price is confirmed on the seller site.");
+          toast.success(isDemoData ? "Demo/mock listing opened. Verify the live marketplace listing before purchase." : "Verify the final marketplace price and terms before purchase.");
           window.open(link.affiliate_url, "_blank", "noopener,noreferrer");
         } catch (error) {
           toast.error(error instanceof Error ? error.message : "Unable to open seller link");

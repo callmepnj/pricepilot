@@ -1,10 +1,355 @@
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import HTMLResponse
 
 from app.core.auth import require_admin
 from app.schemas.search import BotPatchRequest, IntegrationModePatchRequest
 from app.services.data_store import store
 
 router = APIRouter()
+
+
+@router.get("/admin/dashboard", response_class=HTMLResponse)
+async def admin_dashboard(_: dict = Depends(require_admin)) -> str:
+    """Serve the admin dashboard HTML with embedded data"""
+    overview_data = {
+        "totals": {
+            "searches": len(store.search_history),
+            "products": len(store.catalog),
+            "offers": sum(len(product.offers) for product in store.catalog.values()),
+            "users": 1,
+            "alerts": len(store.alerts),
+            "saved_products": len(store.saved_products),
+            "outbound_clicks": len(store.outbound_clicks),
+            "active_connectors": len(store.connector_health()),
+            "failed_connector_calls": len([run for run in store.bot_runs if run.status == "error"]),
+            "average_search_latency_ms": round(
+                sum(trace.total_latency_ms for trace in store.list_traces()) / max(len(store.list_traces()), 1), 2
+            ),
+        },
+        "connectors": store.connector_health(),
+        "recent_traces": [trace.model_dump() for trace in store.list_traces()[:8]],
+    }
+    
+    connectors_html = "".join([
+        f"""
+        <div class="connector-card">
+            <div class="connector-name">{c['marketplace'].upper()}</div>
+            <div class="connector-info">
+                <span class="badge badge-mode">{c['mode']}</span>
+                <span class="badge badge-freshness">{c['freshness']}</span>
+            </div>
+            <div class="connector-latency">{c['avg_latency_ms']} ms</div>
+        </div>
+        """
+        for c in overview_data.get("connectors", [])
+    ])
+    
+    traces_html = "".join([
+        f"""
+        <div class="trace-card">
+            <div class="trace-query">{t['query']}</div>
+            <div class="trace-meta">
+                <span>{t['final_result_count']} results</span>
+                <span>{t['total_latency_ms']} ms</span>
+            </div>
+        </div>
+        """
+        for t in overview_data.get("recent_traces", [])
+    ])
+    
+    totals_html = "".join([
+        f"""
+        <div class="metric-card">
+            <div class="metric-value">{value}</div>
+            <div class="metric-label">{key.replace('_', ' ').title()}</div>
+        </div>
+        """
+        for key, value in overview_data["totals"].items()
+    ])
+
+    html = f"""
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>DealLens Admin Dashboard</title>
+        <style>
+            * {{
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }}
+            
+            body {{
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+                background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+                color: #e2e8f0;
+                min-height: 100vh;
+                padding: 40px 20px;
+            }}
+            
+            .container {{
+                max-width: 1400px;
+                margin: 0 auto;
+            }}
+            
+            .header {{
+                margin-bottom: 40px;
+            }}
+            
+            .header h1 {{
+                font-size: 2.5rem;
+                font-weight: 700;
+                margin-bottom: 8px;
+                background: linear-gradient(135deg, #60a5fa 0%, #a78bfa 100%);
+                -webkit-background-clip: text;
+                -webkit-text-fill-color: transparent;
+                background-clip: text;
+            }}
+            
+            .header p {{
+                color: #94a3b8;
+                font-size: 1rem;
+            }}
+            
+            .refresh-info {{
+                margin-top: 12px;
+                color: #64748b;
+                font-size: 0.875rem;
+            }}
+            
+            .metrics {{
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+                gap: 16px;
+                margin-bottom: 40px;
+            }}
+            
+            .metric-card {{
+                background: rgba(30, 41, 59, 0.8);
+                border: 1px solid rgba(148, 163, 184, 0.2);
+                border-radius: 12px;
+                padding: 24px;
+                backdrop-filter: blur(10px);
+                transition: all 0.3s ease;
+            }}
+            
+            .metric-card:hover {{
+                border-color: rgba(96, 165, 250, 0.4);
+                background: rgba(30, 41, 59, 1);
+                transform: translateY(-2px);
+            }}
+            
+            .metric-value {{
+                font-size: 2rem;
+                font-weight: 700;
+                color: #60a5fa;
+                margin-bottom: 8px;
+            }}
+            
+            .metric-label {{
+                font-size: 0.875rem;
+                color: #94a3b8;
+            }}
+            
+            .section {{
+                margin-bottom: 40px;
+            }}
+            
+            .section-title {{
+                font-size: 1.5rem;
+                font-weight: 600;
+                margin-bottom: 20px;
+                color: #f1f5f9;
+            }}
+            
+            .grid-2 {{
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+                gap: 24px;
+            }}
+            
+            .card {{
+                background: rgba(30, 41, 59, 0.8);
+                border: 1px solid rgba(148, 163, 184, 0.2);
+                border-radius: 12px;
+                padding: 24px;
+                backdrop-filter: blur(10px);
+            }}
+            
+            .connector-card {{
+                background: rgba(51, 65, 85, 0.5);
+                border: 1px solid rgba(148, 163, 184, 0.1);
+                border-radius: 8px;
+                padding: 16px;
+                margin-bottom: 12px;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                transition: all 0.2s ease;
+            }}
+            
+            .connector-card:hover {{
+                background: rgba(51, 65, 85, 0.8);
+                border-color: rgba(96, 165, 250, 0.3);
+            }}
+            
+            .connector-name {{
+                font-weight: 600;
+                color: #f1f5f9;
+                min-width: 100px;
+            }}
+            
+            .connector-info {{
+                display: flex;
+                gap: 8px;
+            }}
+            
+            .connector-latency {{
+                color: #94a3b8;
+                font-size: 0.875rem;
+                min-width: 80px;
+                text-align: right;
+            }}
+            
+            .badge {{
+                display: inline-block;
+                padding: 4px 12px;
+                border-radius: 20px;
+                font-size: 0.75rem;
+                font-weight: 500;
+            }}
+            
+            .badge-mode {{
+                background: rgba(59, 130, 246, 0.2);
+                color: #60a5fa;
+                border: 1px solid rgba(59, 130, 246, 0.3);
+            }}
+            
+            .badge-freshness {{
+                background: rgba(34, 197, 94, 0.2);
+                color: #22c55e;
+                border: 1px solid rgba(34, 197, 94, 0.3);
+            }}
+            
+            .trace-card {{
+                background: rgba(51, 65, 85, 0.5);
+                border: 1px solid rgba(148, 163, 184, 0.1);
+                border-radius: 8px;
+                padding: 16px;
+                margin-bottom: 12px;
+                transition: all 0.2s ease;
+            }}
+            
+            .trace-card:hover {{
+                background: rgba(51, 65, 85, 0.8);
+                border-color: rgba(96, 165, 250, 0.3);
+            }}
+            
+            .trace-query {{
+                font-weight: 500;
+                color: #f1f5f9;
+                margin-bottom: 8px;
+                word-break: break-word;
+            }}
+            
+            .trace-meta {{
+                display: flex;
+                gap: 16px;
+                font-size: 0.875rem;
+                color: #94a3b8;
+            }}
+            
+            .empty-state {{
+                text-align: center;
+                padding: 40px 20px;
+                color: #64748b;
+            }}
+            
+            .footer {{
+                margin-top: 60px;
+                padding-top: 20px;
+                border-top: 1px solid rgba(148, 163, 184, 0.1);
+                text-align: center;
+                color: #64748b;
+                font-size: 0.875rem;
+            }}
+            
+            @media (max-width: 768px) {{
+                .header h1 {{
+                    font-size: 1.875rem;
+                }}
+                
+                .metrics {{
+                    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+                    gap: 12px;
+                }}
+                
+                .metric-card {{
+                    padding: 16px;
+                }}
+                
+                .metric-value {{
+                    font-size: 1.5rem;
+                }}
+                
+                .grid-2 {{
+                    grid-template-columns: 1fr;
+                }}
+            }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="header">
+                <h1>Admin Dashboard</h1>
+                <p>DealLens AI System Overview</p>
+                <div class="refresh-info">Live metrics • Auto-refreshes every 30 seconds</div>
+            </div>
+            
+            <div class="section">
+                <div class="section-title">Key Metrics</div>
+                <div class="metrics">
+                    {totals_html}
+                </div>
+            </div>
+            
+            <div class="section">
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="section-title">Connector Health</div>
+                        {connectors_html if connectors_html else '<div class="empty-state">No connectors available</div>'}
+                    </div>
+                    
+                    <div class="card">
+                        <div class="section-title">Recent Traces</div>
+                        {traces_html if traces_html else '<div class="empty-state">No recent traces</div>'}
+                    </div>
+                </div>
+            </div>
+            
+            <div class="footer">
+                <p>DealLens AI © 2026 • Status: Operational</p>
+            </div>
+        </div>
+        
+        <script>
+            async function refreshDashboard() {{
+                try {{
+                    location.reload();
+                }} catch (e) {{
+                    console.error('Dashboard refresh failed:', e);
+                }}
+            }}
+            
+            // Auto-refresh every 30 seconds
+            setInterval(refreshDashboard, 30000);
+        </script>
+    </body>
+    </html>
+    """
+    return html
 
 
 @router.get("/admin/connectors")

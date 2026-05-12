@@ -13,7 +13,7 @@ const product = {
   specifications: { Storage: "128GB" },
   tags: ["flagship"],
   ai_summary: "Great phone.",
-  disclosures: ["Final price on seller site."],
+  disclosures: ["Final price on marketplace listing."],
   similar_product_ids: [],
   alternative_product_ids: [],
   review_insights: {
@@ -148,5 +148,5 @@ test("product page shows disclosure with mocked API", async ({ page }) => {
   });
 
   await page.goto(`/product/${product.id}`);
-  await expect(page.getByText("Final price and availability are confirmed on the seller’s official website.")).toBeVisible();
+  await expect(page.getByText(/Final price and availability should be verified on the marketplace listing before purchase\./)).toBeVisible();
 });

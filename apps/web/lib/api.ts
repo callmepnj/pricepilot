@@ -10,9 +10,11 @@ import type {
   CompareResponse,
   CompliancePage,
   ConnectorHealth,
+  IntegrationModeRow,
   OutboundClick,
   ProductSummary,
   SavedProductItem,
+  SearchRequest,
   SearchResponse
 } from "@deallens/shared";
 
@@ -38,7 +40,7 @@ function adminHeaders(token: string) {
   return { Authorization: `Bearer ${token}` };
 }
 
-export async function searchProducts(payload: Record<string, unknown>) {
+export async function searchProducts(payload: SearchRequest) {
   return handle<SearchResponse>(`${API_BASE}/api/search`, {
     method: "POST",
     body: JSON.stringify(payload)
@@ -206,11 +208,11 @@ export async function getOutboundClicks(token: string) {
 }
 
 export async function getIntegrationModes(token: string) {
-  return handle<Array<Record<string, string | number | boolean>>>(`${API_BASE}/api/admin/integration-modes`, { headers: adminHeaders(token) });
+  return handle<IntegrationModeRow[]>(`${API_BASE}/api/admin/integration-modes`, { headers: adminHeaders(token) });
 }
 
 export async function updateIntegrationMode(token: string, marketplace: string, payload: Record<string, unknown>) {
-  return handle<Record<string, string | number | boolean>>(`${API_BASE}/api/admin/integration-modes/${marketplace}`, {
+  return handle<IntegrationModeRow>(`${API_BASE}/api/admin/integration-modes/${marketplace}`, {
     method: "PATCH",
     headers: adminHeaders(token),
     body: JSON.stringify(payload)

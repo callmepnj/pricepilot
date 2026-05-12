@@ -8,12 +8,14 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      "@": path.resolve(__dirname)
+      "@": path.resolve(__dirname),
+      "@deallens/shared": path.resolve(__dirname, "../../packages/shared/src/index.ts")
     }
   },
   test: {
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
-    globals: true
+    globals: true,
+    exclude: ["tests/e2e/**", "node_modules/**"]
   }
 });

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from math import inf
+
 from app.schemas.common import DealBreakdown, MarketplaceOffer, ProductSummary
 from app.services.price_intelligence.service import price_intelligence_service
 
@@ -18,9 +20,42 @@ def _delivery_score(label: str) -> float:
 
 
 class DealScoringAgent:
+    @staticmethod
+    def _offer_prices(product: ProductSummary, fallback_price: float) -> list[float]:
+        prices = [candidate.price for candidate in product.offers if candidate.price is not None]
+        return prices or [fallback_price]
+
+    @staticmethod
+    def _deal_score(offer: MarketplaceOffer) -> float:
+        return offer.deal.deal_score if offer.deal else 0
+
+    @staticmethod
+    def _min_price(offers: list[MarketplaceOffer]) -> float:
+        prices = [offer.price for offer in offers if offer.price is not None]
+        return min(prices) if prices else inf
+
+    @staticmethod
+    def _max_rating(offers: list[MarketplaceOffer]) -> float:
+        return max((offer.rating for offer in offers), default=0)
+
+    @staticmethod
+    def _max_discount(offers: list[MarketplaceOffer]) -> float:
+        return max((offer.discount_percentage for offer in offers), default=0)
+
+    @staticmethod
+    def _max_seller_trust(offers: list[MarketplaceOffer]) -> float:
+        return max((offer.seller_trust_score for offer in offers), default=0)
+
+    @staticmethod
+    def _fastest_delivery_score(offers: list[MarketplaceOffer]) -> float:
+        return max((_delivery_score(offer.delivery_time) for offer in offers), default=0)
+
+    def _product_deal_score(self, product: ProductSummary) -> float:
+        return max((self._deal_score(offer) for offer in product.offers), default=0)
+
     def score_offer(self, product: ProductSummary, offer: MarketplaceOffer) -> DealBreakdown:
         price_intel = price_intelligence_service.summarize(product)
-        current_prices = [candidate.price for candidate in product.offers]
+        current_prices = self._offer_prices(product, offer.price)
         max_price = max(current_prices)
         min_price = min(current_prices)
         spread = max(max_price - min_price, 1)
@@ -60,16 +95,21 @@ class DealScoringAgent:
     def rank_products(self, products: list[ProductSummary], sort: str) -> list[ProductSummary]:
         ranked: list[ProductSummary] = []
         for product in products:
+            if not product.offers:
+                ranked.append(product.model_copy(deep=True))
+                continue
             scored_offers: list[MarketplaceOffer] = []
+            cheapest_price = self._min_price(product.offers)
+            highest_rating = self._max_rating(product.offers)
             for offer in product.offers:
                 enriched = offer.model_copy(deep=True)
                 enriched.deal = self.score_offer(product, enriched)
                 badges = []
-                if offer.price == min(candidate.price for candidate in product.offers):
+                if offer.price == cheapest_price:
                     badges.append("Lowest Price")
                 if "same day" in offer.delivery_time.lower() or "mins" in offer.delivery_time.lower():
                     badges.append("Fastest Delivery")
-                if offer.rating >= max(candidate.rating for candidate in product.offers):
+                if offer.rating >= highest_rating:
                     badges.append("Highest Rated")
                 if offer.seller_trust_score >= 88:
                     badges.append("Trusted Seller")
@@ -78,21 +118,20 @@ class DealScoringAgent:
                 enriched.badges = badges
                 scored_offers.append(enriched)
             ranked_product = product.model_copy(deep=True)
-            ranked_product.offers = sorted(scored_offers, key=lambda item: item.deal.deal_score if item.deal else 0, reverse=True)
+            ranked_product.offers = sorted(scored_offers, key=lambda item: (-self._deal_score(item), item.price))
             ranked_product.best_offer = ranked_product.offers[0]
             ranked.append(ranked_product)
-        key_map = {
-            "lowest_price": lambda p: min(offer.price for offer in p.offers) * -1,
-            "highest_rating": lambda p: p.best_offer.rating,
-            "fastest_delivery": lambda p: p.best_offer.deal.delivery_score if p.best_offer.deal else 0,
-            "highest_discount": lambda p: p.best_offer.discount_percentage,
-            "best_seller_trust": lambda p: p.best_offer.seller_trust_score,
-            "best_value": lambda p: p.best_offer.deal.deal_score if p.best_offer.deal else 0,
-            "best_deal": lambda p: p.best_offer.deal.deal_score if p.best_offer.deal else 0,
-        }
-        reverse = sort != "lowest_price"
-        sort_key = key_map.get(sort, key_map["best_deal"])
-        return sorted(ranked, key=sort_key, reverse=reverse)
+        if sort == "lowest_price":
+            return sorted(ranked, key=lambda product: (self._min_price(product.offers), -self._product_deal_score(product)))
+        if sort == "highest_rating":
+            return sorted(ranked, key=lambda product: (-self._max_rating(product.offers), -self._product_deal_score(product)))
+        if sort == "fastest_delivery":
+            return sorted(ranked, key=lambda product: (-self._fastest_delivery_score(product.offers), -self._product_deal_score(product)))
+        if sort == "highest_discount":
+            return sorted(ranked, key=lambda product: (-self._max_discount(product.offers), -self._product_deal_score(product)))
+        if sort == "best_seller_trust":
+            return sorted(ranked, key=lambda product: (-self._max_seller_trust(product.offers), -self._product_deal_score(product)))
+        return sorted(ranked, key=lambda product: -self._product_deal_score(product))
 
 
 deal_scoring_agent = DealScoringAgent()

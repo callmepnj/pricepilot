@@ -7,11 +7,15 @@
     "packages/shared"
   ],
   "scripts": {
+    "dev": "npm run dev:web",
     "dev:web": "npm --workspace apps/web run dev",
     "build:web": "npm --workspace apps/web run build",
     "lint:web": "npm --workspace apps/web run lint",
     "typecheck:web": "npm --workspace apps/web run typecheck",
     "test:web": "npm --workspace apps/web run test",
-    "test:e2e": "npm --workspace apps/web run test:e2e"
+    "test:e2e": "npm --workspace apps/web run test:e2e",
+    "test:api": "pytest apps/api/tests -q",
+    "test": "npm run test:web && npm run test:api",
+    "lint": "npm run lint:web"
   }
 }

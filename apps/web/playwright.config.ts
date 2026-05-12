@@ -8,9 +8,9 @@ export default defineConfig({
     headless: true
   },
   webServer: {
-    command: "npm run dev",
+    command: "cmd /c \"if exist .next rmdir /s /q .next && npm run build && npm run start -- --hostname 127.0.0.1 --port 3000\"",
     url: "http://127.0.0.1:3000",
     reuseExistingServer: true,
-    timeout: 120_000
+    timeout: 180_000
   }
 });

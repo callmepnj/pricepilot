@@ -28,13 +28,15 @@ DISCLOSURES = [
     "Prices may change.",
     "Availability may change.",
     "Delivery time may change.",
-    "Final details must be verified on the seller website.",
+    "Final details must be verified on the marketplace listing.",
     "Some links may be affiliate links.",
+    "Mock/demo data may be shown in development or unsupported connector modes.",
 ]
 
 
 class InMemoryStore:
     def __init__(self) -> None:
+        self.storage_mode = "in_memory"
         self.connector_configs = self._seed_connector_configs()
         self.affiliate_programs = self._seed_affiliate_programs()
         self.affiliate_checklist = self._seed_affiliate_checklist()
@@ -215,27 +217,27 @@ class InMemoryStore:
         page_map = {
             "privacy-policy": (
                 "Privacy Policy",
-                "DealLens AI stores only the minimum shopping and admin information required to run the MVP.",
+                "DealLens AI / PricePro may store search history, uploaded image metadata, saved products, price alerts, outbound click telemetry with hashed identifiers, contact submissions, and agent trace diagnostics needed to operate the MVP. We avoid unnecessary sensitive-data storage and do not sell personal data.",
             ),
             "terms-and-conditions": (
                 "Terms and Conditions",
-                "Use DealLens AI to compare supported marketplace listings and always verify final seller terms before purchase.",
+                "DealLens AI / PricePro is a product discovery and comparison platform, not the seller or checkout provider. Final price, availability, warranty, and return terms must be verified on the marketplace listing before purchase. AI summaries are informational and not guarantees.",
             ),
             "affiliate-disclosure": (
                 "Affiliate Disclosure",
-                "Some links may be affiliate links. If you purchase through them, DealLens AI may earn a commission at no extra cost to you.",
+                "Some outbound links may be affiliate links. Many connectors in this MVP currently run in mock or no-affiliate mode, so not every click is commissionable. Sponsored placements, when present, should be labeled clearly.",
             ),
             "data-source-disclaimer": (
                 "Data Source Disclaimer",
-                "Product data may come from official APIs, affiliate APIs, partner feeds, merchant uploads, licensed providers, manual imports, or demo/mock data.",
+                "Product data may come from official APIs, affiliate APIs, partner feeds, merchant uploads, manual imports, licensed providers, or demo/mock data. Prices, ratings, stock, and delivery may change, and demo results must not be treated as live seller quotes.",
             ),
             "about": (
                 "About DealLens AI",
-                "DealLens AI is building one of the most advanced AI shopping search engines for comparing products across supported marketplaces.",
+                "DealLens AI / PricePro is building an advanced AI shopping search experience for comparing products across supported marketplaces, mock connectors, partner feeds, and merchant uploads.",
             ),
             "contact": (
                 "Contact DealLens AI",
-                "Reach out for partnerships, affiliate readiness questions, or product support.",
+                "Reach out for partnerships, affiliate readiness questions, compliance requests, or product support. Do not send payment data, bank documents, or API secrets through the MVP contact form.",
             ),
         }
         return {
@@ -410,6 +412,8 @@ class InMemoryStore:
                 "rate_limit_per_minute": config["rate_limit_per_minute"],
                 "avg_latency_ms": 90 if name in {"amazon", "flipkart", "myntra"} else 120,
                 "freshness": "Fresh within 15 minutes",
+                "data_source_mode": config["mode"],
+                "storage_mode": self.storage_mode,
             }
             for name, config in self.connector_configs.items()
         ]

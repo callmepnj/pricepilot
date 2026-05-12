@@ -7,8 +7,8 @@ Tagline:
 
 Core positioning:
 
-- Search anything
-- Compare everything
+- Search across supported products and categories
+- Compare across supported marketplace results
 - Buy smarter
 
 The app avoids scraping, anti-bot bypassing, CAPTCHA bypassing, login-wall bypassing, private API abuse, and fake marketplace claims. MVP data runs in mock or no-affiliate mode by default.
@@ -306,6 +306,15 @@ Typecheck and production build:
 ```bash
 npm run typecheck:web
 npm run build:web
+npm run lint:web
+```
+
+Root convenience scripts:
+
+```bash
+npm run test:api
+npm run test
+npm run lint
 ```
 
 ## How to add a marketplace bot
@@ -347,7 +356,9 @@ See [docs/compliance.md](docs/compliance.md).
 
 ## Known limitations
 
-- Runtime persistence is still in-memory for the MVP API
-- Marketplace data is mock/no-affiliate by default
-- Real OCR, vector search, and official marketplace integrations are future phases
+- Runtime persistence is still in-memory for the MVP API unless you complete the PostgreSQL storage path
+- Marketplace data is mock/no-affiliate by default and should not be treated as live marketplace coverage
+- Quick-commerce and location-sensitive integrations require partner/feed approval and pincode-aware production data
+- Affiliate monetization requires program approval, configured IDs/tags, and compliant link rules
+- Real OCR, vector search, and official marketplace integrations are future phases unless you wire approved providers
 - Voice search and barcode search remain clearly marked placeholders

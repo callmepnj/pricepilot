@@ -7,7 +7,7 @@ import { BuyButton } from "@/components/buy-button";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { compareProducts } from "@/lib/api";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatOfferDisclosure } from "@/lib/utils";
 import { useAppStore } from "@/store/app-store";
 
 export default function ComparePage() {
@@ -81,6 +81,7 @@ export default function ComparePage() {
                         offerId={product.best_offer.id}
                         originalUrl={product.best_offer.product_url}
                         sourcePage="compare"
+                        isDemoData={product.best_offer.is_demo_data}
                         label="Buy"
                       />
                       <Button size="sm" variant="outline" onClick={() => removeCompare(product.id)}>
@@ -94,7 +95,7 @@ export default function ComparePage() {
           </table>
         </div>
       )}
-      <p className="mt-4 text-sm text-muted-foreground">Some links may be affiliate links. Final price, stock, and delivery are confirmed on the seller website.</p>
+      <p className="mt-4 text-sm text-muted-foreground">Some links may be affiliate links. {products[0] ? formatOfferDisclosure(products[0].best_offer.is_demo_data) : "Final price, stock, and delivery should be verified on the marketplace listing before purchase."}</p>
     </div>
   );
 }

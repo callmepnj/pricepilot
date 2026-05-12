@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.schemas.common import MarketplaceOffer, ProductSummary
 from app.services.bots.base import ShoppingBot
 from app.services.data_store import store
 
@@ -13,16 +14,28 @@ class ProductNormalizerBot(ShoppingBot):
     max_tokens = 250
 
     async def execute(self, input_data: dict[str, Any]) -> dict[str, Any]:
-        seen: set[str] = set()
-        normalized = []
+        normalized: list[ProductSummary] = []
+        grouped: dict[str, dict[str, Any]] = {}
         for record in input_data["raw_results"]:
             product_id = record["product_id"]
-            if product_id in seen:
+            if product_id not in grouped:
+                base_product = record.get("product")
+                product = ProductSummary.model_validate(base_product) if base_product else store.get_product(product_id)
+                if not product:
+                    continue
+                grouped[product_id] = {"product": product.model_copy(deep=True), "offers": []}
+            offer_payload = record.get("offer")
+            if not offer_payload:
                 continue
-            product = store.get_product(product_id)
-            if product:
-                normalized.append(product.model_copy(deep=True))
-                seen.add(product_id)
+            grouped[product_id]["offers"].append(MarketplaceOffer.model_validate(offer_payload))
+        for item in grouped.values():
+            product = item["product"]
+            offers = item["offers"]
+            if not offers:
+                continue
+            product.offers = offers
+            product.best_offer = min(offers, key=lambda offer: offer.price)
+            normalized.append(product)
         return {"normalized_count": len(normalized), "products": [item.model_dump() for item in normalized]}
 
     def fallback(self, input_data: dict[str, Any], error: Exception) -> Any:

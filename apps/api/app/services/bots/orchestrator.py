@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-from time import perf_counter
 from typing import Any
 
 from app.schemas.common import ProductSummary
@@ -37,30 +36,40 @@ class MainShoppingBrainBot(ShoppingBot):
     name = "MainShoppingBrainBot"
     bot_type = "deterministic"
 
-    def _apply_filters(self, products: list[ProductSummary], filters: SearchFilters) -> list[ProductSummary]:
-        filtered = products
-        if filters.categories:
-            filtered = [product for product in filtered if product.category in filters.categories]
-        if filters.brands:
-            filtered = [product for product in filtered if product.brand in filters.brands]
+    def _filter_offers(self, offers: list, filters: SearchFilters) -> list:
+        filtered = list(offers)
         if filters.marketplaces:
-            filtered = [
-                product for product in filtered if any(offer.marketplace in filters.marketplaces for offer in product.offers)
-            ]
+            filtered = [offer for offer in filtered if offer.marketplace in filters.marketplaces]
         if filters.price_max is not None:
-            filtered = [product for product in filtered if min(offer.price for offer in product.offers) <= filters.price_max]
+            filtered = [offer for offer in filtered if offer.price <= filters.price_max]
         if filters.price_min is not None:
-            filtered = [product for product in filtered if min(offer.price for offer in product.offers) >= filters.price_min]
+            filtered = [offer for offer in filtered if offer.price >= filters.price_min]
         if filters.rating_min is not None:
-            filtered = [product for product in filtered if product.best_offer.rating >= filters.rating_min]
+            filtered = [offer for offer in filtered if offer.rating >= filters.rating_min]
         if filters.availability:
-            filtered = [product for product in filtered if product.best_offer.availability == filters.availability]
+            filtered = [offer for offer in filtered if offer.availability == filters.availability]
         if filters.discount_min is not None:
-            filtered = [product for product in filtered if product.best_offer.discount_percentage >= filters.discount_min]
+            filtered = [offer for offer in filtered if offer.discount_percentage >= filters.discount_min]
         if filters.return_policy:
-            filtered = [product for product in filtered if filters.return_policy.lower() in product.best_offer.return_policy.lower()]
+            filtered = [offer for offer in filtered if filters.return_policy.lower() in offer.return_policy.lower()]
         if filters.delivery_speed:
-            filtered = [product for product in filtered if filters.delivery_speed.lower() in product.best_offer.delivery_time.lower()]
+            filtered = [offer for offer in filtered if filters.delivery_speed.lower() in offer.delivery_time.lower()]
+        return filtered
+
+    def _apply_filters(self, products: list[ProductSummary], filters: SearchFilters) -> list[ProductSummary]:
+        filtered: list[ProductSummary] = []
+        for product in products:
+            if filters.categories and product.category not in filters.categories:
+                continue
+            if filters.brands and product.brand not in filters.brands:
+                continue
+            offers = self._filter_offers(product.offers, filters)
+            if not offers:
+                continue
+            scoped_product = product.model_copy(deep=True)
+            scoped_product.offers = offers
+            scoped_product.best_offer = min(offers, key=lambda offer: offer.price)
+            filtered.append(scoped_product)
         return filtered
 
     async def execute(self, input_data: dict[str, Any]) -> dict[str, Any]:
@@ -76,11 +85,32 @@ class MainShoppingBrainBot(ShoppingBot):
         async def call_marketplace(bot_name: str) -> dict[str, Any]:
             marketplace = BOT_NAME_MAP[bot_name]
             market_bot = MarketplaceBot(self.trace_id, marketplace, bot_name)
-            result = await market_bot.run({"query": payload.query, "filters": payload.filters.model_dump(), "pincode": payload.pincode})
-            if marketplace in {"blinkit", "zepto"} and not payload.pincode:
-                partial_failures.append(marketplace)
-            if result["raw_result_count"] == 0 and marketplace in {"blinkit", "zepto"} and not payload.pincode:
-                partial_failures.append(f"{marketplace}:pincode_required")
+            try:
+                result = await asyncio.wait_for(
+                    market_bot.run({"query": payload.query, "filters": payload.filters.model_dump(), "pincode": payload.pincode}),
+                    timeout=market_bot.timeout_ms / 1000,
+                )
+            except asyncio.TimeoutError:
+                market_bot.record_state(
+                    step_name="run",
+                    input_json={"query": payload.query, "filters": payload.filters.model_dump(), "pincode": payload.pincode},
+                    output_json={"results": []},
+                    decision_json={"fallback_strategy": "timeout"},
+                    confidence=0.0,
+                    status="fallback",
+                    error_message=f"{marketplace} timed out",
+                )
+                result = {
+                    "marketplace": marketplace,
+                    "mode": store.connector_configs[marketplace]["mode"],
+                    "raw_result_count": 0,
+                    "results": [],
+                    "partial_failure": f"{marketplace}:timeout",
+                    "error_message": f"{marketplace} timed out",
+                }
+            partial_failure = result.get("partial_failure")
+            if partial_failure and partial_failure not in partial_failures:
+                partial_failures.append(partial_failure)
             return result
 
         raw_batches = await asyncio.gather(*(call_marketplace(bot_name) for bot_name in plan["selected_bots"]))

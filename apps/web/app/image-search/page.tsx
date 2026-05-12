@@ -3,7 +3,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { ImageUp, LoaderCircle, ScanSearch } from "lucide-react";
 import Image from "next/image";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 
 import { ProductCard } from "@/components/cards/product-card";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +15,15 @@ import { imageSearch } from "@/lib/api";
 export default function ImageSearchPage() {
   const [file, setFile] = useState<File | null>(null);
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
+
+  useEffect(() => {
+    return () => {
+      if (preview) {
+        URL.revokeObjectURL(preview);
+      }
+    };
+  }, [preview]);
+
   const mutation = useMutation({
     mutationFn: async () => {
       if (!file) {
@@ -39,7 +49,32 @@ export default function ImageSearchPage() {
             <ImageUp className="mb-4 h-10 w-10 text-muted-foreground" />
             <div className="font-display text-xl font-semibold">Drag and drop or click to upload</div>
             <div className="mt-2 text-sm text-muted-foreground">Supports JPG, PNG, and WebP up to 5 MB.</div>
-            <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="hidden"
+              onChange={(event) => {
+                const candidate = event.target.files?.[0] ?? null;
+                if (!candidate) {
+                  setFile(null);
+                  return;
+                }
+                const allowedTypes = ["image/png", "image/jpeg", "image/webp"];
+                if (!allowedTypes.includes(candidate.type)) {
+                  toast.error("Unsupported file type. Use JPG, PNG, or WebP.");
+                  event.target.value = "";
+                  setFile(null);
+                  return;
+                }
+                if (candidate.size > 5 * 1024 * 1024) {
+                  toast.error("Image exceeds the 5 MB limit.");
+                  event.target.value = "";
+                  setFile(null);
+                  return;
+                }
+                setFile(candidate);
+              }}
+            />
           </label>
           {preview ? (
             <div className="relative aspect-square overflow-hidden rounded-[2rem]">
@@ -51,7 +86,7 @@ export default function ImageSearchPage() {
             Run image search
           </Button>
           <div className="rounded-[2rem] bg-muted/50 p-4 text-sm text-muted-foreground">
-            Voice search and barcode scan are intentionally marked as later-phase placeholders in the MVP.
+            Voice search and barcode scan are intentionally marked as later-phase placeholders in the MVP. Uploaded images are used only to process this search flow and related agent trace diagnostics.
           </div>
         </Card>
         <div className="space-y-6">
