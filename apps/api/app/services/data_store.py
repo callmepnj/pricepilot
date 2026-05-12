@@ -52,6 +52,8 @@ class InMemoryStore:
         self.outbound_clicks: list[OutboundClick] = []
         self.affiliate_links: list[AffiliateLinkRecord] = self._seed_affiliate_links()
         self.agent_affiliate_logs: list[dict[str, Any]] = []
+        self.price_snapshots: list[dict[str, Any]] = []
+        self.search_quality_events: list[dict[str, Any]] = []
         self.contact_messages: list[dict[str, Any]] = []
         self.bot_runs: list[BotRun] = []
 
@@ -417,6 +419,144 @@ class InMemoryStore:
 
     def record_search_history(self, item: dict[str, Any]) -> None:
         self.search_history.insert(0, item)
+
+    def record_search_quality(self, trace_id: str, query: str, decisions: list[dict[str, Any]], latency_ms: int) -> None:
+        accepted = [item for item in decisions if not item.get("rejection_reason")]
+        self.search_quality_events.insert(
+            0,
+            {
+                "trace_id": trace_id,
+                "query": query,
+                "candidate_count": len(decisions),
+                "accepted_count": len(accepted),
+                "rejected_count": len(decisions) - len(accepted),
+                "low_confidence_count": len([item for item in decisions if item.get("accuracy_score", 0) < 0.55]),
+                "missing_image_count": len([item for item in decisions if item.get("image_fallback_used")]),
+                "invalid_url_count": len([item for item in decisions if not item.get("reasons", {}).get("marketplace_url_valid", True)]),
+                "average_accuracy": round(mean([item.get("accuracy_score", 0) for item in decisions]) if decisions else 0, 4),
+                "latency_ms": latency_ms,
+                "created_at": datetime.now(UTC).isoformat(),
+            },
+        )
+
+    def search_quality_summary(self) -> dict[str, Any]:
+        events = self.search_quality_events
+        return {
+            "total_searches": len(self.search_history),
+            "quality_events": len(events),
+            "missing_price_count": len([snapshot for snapshot in self.price_snapshots if snapshot.get("price") is None]),
+            "missing_image_count": sum(event["missing_image_count"] for event in events),
+            "invalid_url_count": sum(event["invalid_url_count"] for event in events),
+            "low_confidence_result_count": sum(event["low_confidence_count"] for event in events),
+            "rejected_result_count": sum(event["rejected_count"] for event in events),
+            "average_accuracy": round(mean([event["average_accuracy"] for event in events]) if events else 0, 4),
+            "average_latency_ms": round(mean([event["latency_ms"] for event in events]) if events else 0, 2),
+            "marketplace_errors": len([run for run in self.bot_runs if run.status in {"error", "fallback"}]),
+            "top_failing_queries": events[:10],
+            "source_distribution": Counter(snapshot.get("price_source", "unknown") for snapshot in self.price_snapshots),
+            "verified_price_count": len([snapshot for snapshot in self.price_snapshots if snapshot.get("price_verified")]),
+            "unverified_price_count": len([snapshot for snapshot in self.price_snapshots if not snapshot.get("price_verified")]),
+        }
+
+    def record_price_snapshot(self, product: ProductSummary, offer: MarketplaceOffer) -> None:
+        if offer.price is None:
+            return
+        now = datetime.now(UTC)
+        duplicate = next(
+            (
+                snapshot
+                for snapshot in self.price_snapshots
+                if snapshot["offer_id"] == offer.id
+                and snapshot["price"] == offer.price
+                and (now - datetime.fromisoformat(snapshot["captured_at"].replace("Z", "+00:00"))).total_seconds() < 300
+            ),
+            None,
+        )
+        if duplicate:
+            return
+        self.price_snapshots.insert(
+            0,
+            {
+                "id": str(uuid.uuid4()),
+                "product_id": product.id,
+                "group_id": product.id,
+                "offer_id": offer.id,
+                "marketplace": offer.marketplace,
+                "price": offer.price,
+                "mrp": offer.mrp,
+                "price_verified": offer.price_verified,
+                "price_source": offer.verification_source,
+                "currency": offer.currency,
+                "captured_at": now.isoformat(),
+            },
+        )
+
+    def record_price_snapshots_for_products(self, products: list[ProductSummary]) -> None:
+        for product in products:
+            for offer in product.offers:
+                self.record_price_snapshot(product, offer)
+
+    def price_history_for_group(self, group_id: str) -> dict[str, Any] | None:
+        product = self.get_product(group_id)
+        if not product:
+            return None
+        snapshots = [snapshot for snapshot in self.price_snapshots if snapshot["group_id"] == group_id]
+        if not snapshots:
+            for offer in product.offers:
+                for point in product.price_history:
+                    snapshots.append(
+                        {
+                            "id": str(uuid.uuid4()),
+                            "product_id": product.id,
+                            "group_id": group_id,
+                            "offer_id": offer.id,
+                            "marketplace": offer.marketplace,
+                            "price": point.price,
+                            "mrp": point.mrp,
+                            "price_verified": False,
+                            "price_source": "mock_search",
+                            "currency": offer.currency,
+                            "captured_at": point.captured_at.isoformat(),
+                        }
+                    )
+        prices = [snapshot["price"] for snapshot in snapshots if snapshot.get("price") is not None]
+        series = []
+        for marketplace in sorted({snapshot["marketplace"] for snapshot in snapshots}):
+            points = sorted(
+                [snapshot for snapshot in snapshots if snapshot["marketplace"] == marketplace],
+                key=lambda item: item["captured_at"],
+            )
+            series.append(
+                {
+                    "marketplace": marketplace,
+                    "points": [
+                        {
+                            "price": point["price"],
+                            "price_verified": point["price_verified"],
+                            "price_source": point["price_source"],
+                            "captured_at": point["captured_at"],
+                        }
+                        for point in points
+                    ],
+                }
+            )
+        lowest = min(prices) if prices else None
+        highest = max(prices) if prices else None
+        average = round(mean(prices), 2) if prices else None
+        drop = round(((highest - lowest) / highest) * 100, 2) if prices and highest else 0
+        return {
+            "success": True,
+            "group_id": group_id,
+            "canonical_title": product.canonical_title,
+            "marketplaces": [item["marketplace"] for item in series],
+            "series": series,
+            "lowest_price": lowest,
+            "highest_price": highest,
+            "average_price": average,
+            "price_drop_percentage": drop,
+            "disclaimer": "Price history is based on available snapshots. Final price is confirmed on seller website.",
+            "is_demo_history": not any(snapshot.get("price_verified") for snapshot in snapshots),
+        }
         self.search_history = self.search_history[:50]
 
     def create_trace(self, query: str, query_type: str, pincode: str | None = None, image_url: str | None = None) -> AgentTrace:

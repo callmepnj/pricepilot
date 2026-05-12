@@ -20,5 +20,11 @@ async def price_history(product_id: str) -> dict:
     product = store.get_product(product_id)
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
+    grouped_history = store.price_history_for_group(product_id)
     summary = price_intelligence_service.summarize(product)
-    return {"product_id": product_id, "price_history": [point.model_dump() for point in product.price_history], **summary}
+    return {
+        "product_id": product_id,
+        "price_history": [point.model_dump() for point in product.price_history],
+        **summary,
+        **(grouped_history or {}),
+    }

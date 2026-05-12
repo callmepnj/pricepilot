@@ -152,7 +152,7 @@ describe("ProductCard", () => {
   });
 
   it("renders compare, save, alert, and buy actions", () => {
-    expect(screen.getByRole("button", { name: /compare/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^compare$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /save/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /price alert/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /view on amazon/i })).toBeInTheDocument();

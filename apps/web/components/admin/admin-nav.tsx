@@ -11,6 +11,7 @@ const items = [
   { href: "/admin/bot-runs", label: "Bot Runs" },
   { href: "/admin/bot-settings", label: "Bot Settings" },
   { href: "/admin/agent-state", label: "Agent State" },
+  { href: "/admin/search-quality", label: "Search Quality" },
   { href: "/admin/affiliate-readiness", label: "Affiliate Readiness" },
   { href: "/admin/affiliate-programs", label: "Affiliate Programs" },
   { href: "/admin/affiliate-links", label: "Affiliate Links" },

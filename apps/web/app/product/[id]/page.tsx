@@ -5,7 +5,7 @@ import { Bell, ShieldCheck, Star } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { BuyButton } from "@/components/buy-button";
 import { PriceHistoryChart } from "@/components/charts/price-history-chart";
@@ -20,6 +20,7 @@ import { useAppStore } from "@/store/app-store";
 export default function ProductDetailPage() {
   const params = useParams<{ id: string }>();
   const addViewed = useAppStore((state) => state.addViewed);
+  const [imageSrc, setImageSrc] = useState("/images/placeholders/product.svg");
   const productQuery = useQuery({
     queryKey: ["product", params.id],
     queryFn: () => getProduct(params.id),
@@ -34,6 +35,7 @@ export default function ProductDetailPage() {
   useEffect(() => {
     if (productQuery.data) {
       addViewed(productQuery.data.id);
+      setImageSrc(productQuery.data.image_url || "/images/placeholders/product.svg");
     }
   }, [productQuery.data, addViewed]);
 
@@ -49,7 +51,7 @@ export default function ProductDetailPage() {
       <div className="grid gap-8 xl:grid-cols-[0.9fr,1.1fr]">
         <Card className="overflow-hidden">
           <div className="relative aspect-square">
-            <Image src={product.image_url} alt={product.canonical_title} fill className="object-cover" />
+            <Image src={imageSrc} alt={product.canonical_title} fill className="object-cover" onError={() => setImageSrc("/images/placeholders/product.svg")} />
           </div>
         </Card>
         <div className="space-y-5">
@@ -67,6 +69,9 @@ export default function ProductDetailPage() {
               <div className="text-sm text-muted-foreground">Best marketplace offer</div>
               <div className="mt-1 text-3xl font-semibold">{formatCurrency(product.best_offer.price)}</div>
               <div className="mt-2 text-sm text-muted-foreground">MRP {formatCurrency(product.best_offer.mrp)}</div>
+              <Badge tone={product.best_offer.price_verified ? "success" : product.best_offer.is_demo_data ? "warning" : "accent"} className="mt-3">
+                {product.best_offer.price_label}
+              </Badge>
             </div>
             <div className="grid gap-2 text-sm">
               <div className="flex items-center gap-2">
@@ -109,7 +114,20 @@ export default function ProductDetailPage() {
       <div className="grid gap-6 xl:grid-cols-[1.1fr,0.9fr]">
         <Card className="space-y-5 p-6">
           <div className="font-display text-2xl font-semibold">Price history</div>
-          {priceInfo ? <PriceHistoryChart data={priceInfo.price_history} /> : null}
+          {priceInfo?.price_history?.length ? (
+            <PriceHistoryChart data={priceInfo.price_history} />
+          ) : (
+            <div className="rounded-3xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+              Price history will appear after we track this product for some time.
+            </div>
+          )}
+          {priceInfo?.series?.length ? (
+            <div className="flex flex-wrap gap-2">
+              {priceInfo.series.map((series) => (
+                <Badge key={series.marketplace}>{series.marketplace}: {series.points.length} snapshots</Badge>
+              ))}
+            </div>
+          ) : null}
           {priceInfo ? (
             <div className="grid gap-3 md:grid-cols-4">
               <div className="rounded-3xl bg-muted/50 p-4">
@@ -180,6 +198,7 @@ export default function ProductDetailPage() {
                 </div>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
+                <Badge tone={offer.price_verified ? "success" : offer.is_demo_data ? "warning" : "accent"}>{offer.price_label}</Badge>
                 {offer.badges.map((badge) => (
                   <Badge key={badge} tone={badge === "Best Overall Deal" ? "success" : "accent"}>
                     {badge}
@@ -188,6 +207,17 @@ export default function ProductDetailPage() {
                 <span className="text-xs text-muted-foreground">{offer.last_updated_label}</span>
               </div>
               <div className="mt-3 text-xs text-muted-foreground">{formatOfferDisclosure(offer.is_demo_data)}</div>
+              <div className="mt-3">
+                <BuyButton
+                  marketplace={offer.marketplace}
+                  productId={product.id}
+                  offerId={offer.id}
+                  originalUrl={offer.product_url}
+                  sourcePage="product_offer"
+                  isDemoData={offer.is_demo_data}
+                  label={`View on ${offer.marketplace}`}
+                />
+              </div>
             </div>
           ))}
         </Card>

@@ -15,6 +15,10 @@ from app.services.bots.recommendation_bot import RecommendationBot
 from app.services.data_store import DISCLOSURES, store
 from app.services.deal_scoring import deal_scoring_agent
 from app.services.search_quality import product_accuracy_validator
+from app.services.affiliate.link_service import buy_link_resolver
+
+
+FINAL_PRICE_DISCLAIMER = "Final price, stock, delivery, and availability are confirmed on the seller website."
 
 
 BOT_NAME_MAP = {
@@ -72,6 +76,90 @@ class MainShoppingBrainBot(ShoppingBot):
             scoped_product.best_offer = min(offers, key=lambda offer: offer.price)
             filtered.append(scoped_product)
         return filtered
+
+    def _price_display(self, price: float | None) -> str:
+        if price is None:
+            return "Price available on seller website"
+        return f"₹{price:,.0f}"
+
+    def _search_result_for_offer(self, product: ProductSummary, offer, source_page: str) -> dict[str, Any]:
+        try:
+            resolved = buy_link_resolver.resolve(
+                trace_id=self.trace_id,
+                product_id=product.id,
+                candidate_id=offer.id,
+                marketplace=offer.marketplace,
+                original_url=offer.product_url,
+                source_page=source_page,
+            )
+            clicked_url = resolved.clicked_url
+            affiliate_url = resolved.affiliate_url
+            affiliate_network = resolved.affiliate_network
+        except ValueError:
+            clicked_url = offer.product_url
+            affiliate_url = None
+            affiliate_network = None
+        return {
+            "id": offer.id,
+            "product_group_id": product.id,
+            "title": product.canonical_title,
+            "cleaned_title": product.canonical_title,
+            "brand": product.brand,
+            "model": product.model,
+            "category": product.category,
+            "marketplace": offer.marketplace,
+            "original_url": offer.product_url,
+            "resolved_buy_url": clicked_url,
+            "affiliate_url": affiliate_url,
+            "affiliate_network": affiliate_network,
+            "image_url": product.image_url,
+            "image_verified": product.image_verified,
+            "price": offer.price,
+            "price_display": self._price_display(offer.price),
+            "mrp": offer.mrp,
+            "discount_percentage": offer.discount_percentage,
+            "price_verified": offer.price_verified,
+            "price_source": offer.verification_source,
+            "price_label": offer.price_label,
+            "rating": offer.rating,
+            "rating_verified": offer.rating_verified,
+            "review_count": offer.review_count,
+            "stock_status": offer.availability if offer.availability in {"in_stock", "out_of_stock", "unknown"} else "unknown",
+            "stock_verified": offer.stock_verified,
+            "delivery_time": offer.delivery_time,
+            "delivery_verified": offer.price_verified,
+            "seller_name": offer.seller_name,
+            "similarity_score": product.similarity_score,
+            "accuracy_score": product.accuracy_score,
+            "deal_score": offer.deal.deal_score if offer.deal else 0,
+            "match_label": product.match_label,
+            "data_source": str(offer.data_source),
+            "last_checked_at": offer.last_checked_at.isoformat(),
+            "disclaimer": FINAL_PRICE_DISCLAIMER,
+        }
+
+    def _build_groups(self, products: list[ProductSummary]) -> list[dict[str, Any]]:
+        groups: list[dict[str, Any]] = []
+        for product in products:
+            offer_results = [self._search_result_for_offer(product, offer, "search") for offer in product.offers]
+            prices = [item["price"] for item in offer_results if item["price"] is not None]
+            groups.append(
+                {
+                    "group_id": product.id,
+                    "canonical_title": product.canonical_title,
+                    "brand": product.brand,
+                    "model": product.model,
+                    "category": product.category,
+                    "image_url": product.image_url,
+                    "best_offer": self._search_result_for_offer(product, product.best_offer, "search"),
+                    "lowest_price": min(prices) if prices else None,
+                    "highest_price": max(prices) if prices else None,
+                    "offer_count": len(product.offers),
+                    "marketplaces": sorted({offer.marketplace for offer in product.offers}),
+                    "offers": offer_results,
+                }
+            )
+        return groups
 
     async def execute(self, input_data: dict[str, Any]) -> dict[str, Any]:
         payload = SearchRequest.model_validate(input_data["payload"])
@@ -139,6 +227,8 @@ class MainShoppingBrainBot(ShoppingBot):
 
         filtered = self._apply_filters(quality_checked, payload.filters)
         ranked = deal_scoring_agent.rank_products(filtered, payload.sort)
+        store.record_price_snapshots_for_products(ranked)
+        store.record_search_quality(self.trace_id, payload.query, quality_decisions, store.get_trace(self.trace_id).total_latency_ms)
         self.record_state(
             step_name="rank_products",
             input_json={"sort": payload.sort, "product_count": len(filtered)},
@@ -164,6 +254,8 @@ class MainShoppingBrainBot(ShoppingBot):
 
         recommender = RecommendationBot(self.trace_id)
         recommendation = await recommender.run({"ranked_products": [product.model_dump() for product in ranked], "intent": intent["intent"]})
+        groups = self._build_groups(ranked)
+        results = [group["best_offer"] for group in groups]
 
         store.record_search_history(
             {
@@ -177,18 +269,30 @@ class MainShoppingBrainBot(ShoppingBot):
             }
         )
         return {
+            "success": True,
+            "query": payload.query,
+            "mode": "mock_search",
+            "trace_id": self.trace_id,
             "query_id": self.trace_id,
             "normalized_query": intent,
             "products": [product.model_dump() for product in ranked],
+            "results": results,
+            "groups": groups,
             "facets": {
                 "marketplaces": sorted({offer.marketplace for product in ranked for offer in product.offers}),
                 "brands": sorted({product.brand for product in ranked}),
                 "categories": sorted({product.category for product in ranked}),
             },
             "agent_trace_id": self.trace_id,
+            "total_results": len(results),
+            "page": 1,
+            "limit": 24,
+            "total_pages": 1,
+            "sort": payload.sort,
             "partial_failures": partial_failures,
             "recommendation": recommendation,
             "disclosures": DISCLOSURES,
+            "disclaimer": FINAL_PRICE_DISCLAIMER,
         }
 
     def fallback(self, input_data: dict[str, Any], error: Exception) -> Any:

@@ -443,6 +443,13 @@ async def outbound_clicks(_: dict = Depends(require_admin)) -> dict:
     return {"clicks": [click.model_dump() for click in store.outbound_clicks]}
 
 
+@router.get("/admin/search-quality")
+async def search_quality(_: dict = Depends(require_admin)) -> dict:
+    summary = store.search_quality_summary()
+    summary["source_distribution"] = dict(summary["source_distribution"])
+    return summary
+
+
 @router.get("/admin/affiliate-links")
 async def affiliate_links(_: dict = Depends(require_admin)) -> dict:
     return {"links": [link.model_dump() for link in store.list_affiliate_links()]}

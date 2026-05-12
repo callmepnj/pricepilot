@@ -68,6 +68,19 @@ export async function getPriceHistory(productId: string) {
     fake_discount_risk: string;
     recommendation: string;
     price_history: { captured_at: string; price: number; mrp: number }[];
+    success?: boolean;
+    group_id?: string;
+    canonical_title?: string;
+    marketplaces?: string[];
+    series?: Array<{
+      marketplace: string;
+      points: Array<{ price: number; price_verified: boolean; price_source: string; captured_at: string }>;
+    }>;
+    lowest_price?: number | null;
+    highest_price?: number | null;
+    average_price?: number | null;
+    is_demo_history?: boolean;
+    disclaimer?: string;
   }>(`${API_BASE}/api/price-history/${productId}`);
 }
 
@@ -214,6 +227,25 @@ export async function getAffiliatePrograms(token: string) {
 
 export async function getOutboundClicks(token: string) {
   return handle<{ clicks: OutboundClick[] }>(`${API_BASE}/api/admin/outbound-clicks`, { headers: adminHeaders(token) });
+}
+
+export async function getSearchQuality(token: string) {
+  return handle<{
+    total_searches: number;
+    quality_events: number;
+    missing_price_count: number;
+    missing_image_count: number;
+    invalid_url_count: number;
+    low_confidence_result_count: number;
+    rejected_result_count: number;
+    average_accuracy: number;
+    average_latency_ms: number;
+    marketplace_errors: number;
+    top_failing_queries: Array<Record<string, unknown>>;
+    source_distribution: Record<string, number>;
+    verified_price_count: number;
+    unverified_price_count: number;
+  }>(`${API_BASE}/api/admin/search-quality`, { headers: adminHeaders(token) });
 }
 
 export async function getAffiliateLinks(token: string) {

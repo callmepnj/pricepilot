@@ -4,6 +4,7 @@ import type { ProductSummary } from "@deallens/shared";
 import { Bell, Check, GitCompareArrows, Info, ShieldCheck, Star } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { BuyButton } from "@/components/buy-button";
@@ -29,6 +30,7 @@ function scorePercent(score: number) {
 }
 
 export function ProductCard({ product, traceId }: { product: ProductSummary; traceId?: string | null }) {
+  const [imageSrc, setImageSrc] = useState(product.image_url || "/images/placeholders/product.svg");
   const compareIds = useAppStore((state) => state.compareIds);
   const addCompare = useAppStore((state) => state.addCompare);
   const removeCompare = useAppStore((state) => state.removeCompare);
@@ -38,11 +40,12 @@ export function ProductCard({ product, traceId }: { product: ProductSummary; tra
     <Card className="group overflow-hidden border-border/70 bg-card/80">
       <div className="relative aspect-square overflow-hidden">
         <Image
-          src={product.image_url || "/images/placeholders/product.svg"}
+          src={imageSrc}
           alt={product.canonical_title}
           fill
           className="object-cover transition duration-500 group-hover:scale-105"
           sizes="(max-width: 768px) 100vw, 33vw"
+          onError={() => setImageSrc("/images/placeholders/product.svg")}
         />
         <div className="absolute left-3 top-3 flex flex-wrap gap-2">
           {product.best_offer.badges.slice(0, 2).map((badge) => (
@@ -91,6 +94,11 @@ export function ProductCard({ product, traceId }: { product: ProductSummary; tra
             <div className="font-semibold text-foreground">{product.best_offer.delivery_time}</div>
           </div>
           <div>
+            <div className="text-muted-foreground">Offers</div>
+            <div className="font-semibold text-foreground">{product.offers.length} available</div>
+            <div className="text-xs text-muted-foreground">{product.offers.map((offer) => offer.marketplace).slice(0, 3).join(", ")}</div>
+          </div>
+          <div>
             <div className="text-muted-foreground">Seller</div>
           <div className="flex items-center gap-1 font-semibold text-foreground">
               <ShieldCheck className="h-4 w-4 text-emerald-500" />
@@ -135,6 +143,11 @@ export function ProductCard({ product, traceId }: { product: ProductSummary; tra
             <Button variant="outline" size="sm">
               <Bell className="mr-2 h-4 w-4" />
               Price Alert
+            </Button>
+          </Link>
+          <Link href={`/product/${product.id}`}>
+            <Button variant="outline" size="sm">
+              Compare prices
             </Button>
           </Link>
           <BuyButton

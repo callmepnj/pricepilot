@@ -192,21 +192,87 @@ export interface QueryIntent {
 }
 
 export interface SearchResponse {
+  success?: boolean;
+  query?: string | null;
+  mode?: string;
+  trace_id?: string | null;
   query_id: string;
   normalized_query: QueryIntent;
   products: ProductSummary[];
+  results?: SearchResultItem[];
+  groups?: ProductGroup[];
   facets: {
     marketplaces: string[];
     brands: string[];
     categories: string[];
   };
   agent_trace_id: string;
+  total_results?: number;
+  page?: number;
+  limit?: number;
+  total_pages?: number;
+  sort?: string;
   partial_failures: string[];
   recommendation?: {
     reasoning: string;
     highlights: Array<{ product_id: string; reason: string }>;
   };
   disclosures: string[];
+  disclaimer?: string;
+}
+
+export interface SearchResultItem {
+  id: string;
+  product_group_id?: string | null;
+  title: string;
+  cleaned_title: string;
+  brand?: string | null;
+  model?: string | null;
+  category: string;
+  marketplace: string;
+  original_url: string;
+  resolved_buy_url: string;
+  affiliate_url?: string | null;
+  affiliate_network?: string | null;
+  image_url: string;
+  image_verified: boolean;
+  price?: number | null;
+  price_display: string;
+  mrp?: number | null;
+  discount_percentage?: number | null;
+  price_verified: boolean;
+  price_source: string;
+  price_label: string;
+  rating?: number | null;
+  rating_verified: boolean;
+  review_count?: number | null;
+  stock_status: string;
+  stock_verified: boolean;
+  delivery_time?: string | null;
+  delivery_verified: boolean;
+  seller_name?: string | null;
+  similarity_score: number;
+  accuracy_score: number;
+  deal_score: number;
+  match_label: string;
+  data_source: string;
+  last_checked_at: string;
+  disclaimer: string;
+}
+
+export interface ProductGroup {
+  group_id: string;
+  canonical_title: string;
+  brand: string;
+  model: string;
+  category: string;
+  image_url: string;
+  best_offer: SearchResultItem;
+  lowest_price?: number | null;
+  highest_price?: number | null;
+  offer_count: number;
+  marketplaces: string[];
+  offers: SearchResultItem[];
 }
 
 export interface CompareResponse {

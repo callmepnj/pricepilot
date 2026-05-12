@@ -144,12 +144,58 @@ def test_verified_price_for_official_api() -> None:
 def test_search_response_has_accuracy_score_and_image_url() -> None:
     response = client.post("/api/search", json={"query": "iPhone 15 128GB black", "sort": "best_match", "filters": {}})
     assert response.status_code == 200
-    product = response.json()["products"][0]
+    payload = response.json()
+    product = payload["products"][0]
+    result = payload["results"][0]
     assert product["accuracy_score"] > 0
     assert product["similarity_score"] > 0
     assert product["image_url"]
     assert product["match_label"]
     assert product["best_offer"]["price_label"]
+    assert payload["success"] is True
+    assert payload["trace_id"] == payload["agent_trace_id"]
+    assert result["accuracy_score"] > 0
+    assert result["resolved_buy_url"].startswith("http")
+
+
+def test_multiple_offers_grouped_correctly() -> None:
+    response = client.post("/api/search", json={"query": "iPhone 15 128GB black", "sort": "best_deal", "filters": {}})
+    assert response.status_code == 200
+    group = response.json()["groups"][0]
+    assert group["group_id"] == "prod-iphone-15-128-black"
+    assert group["offer_count"] >= 3
+    assert "amazon" in group["marketplaces"]
+    assert "flipkart" in group["marketplaces"]
+
+
+def test_product_group_lowest_price_uses_min_offer() -> None:
+    response = client.post("/api/search", json={"query": "iPhone 15 128GB black", "sort": "best_deal", "filters": {}})
+    group = response.json()["groups"][0]
+    prices = [offer["price"] for offer in group["offers"] if offer["price"] is not None]
+    assert group["lowest_price"] == min(prices)
+
+
+def test_valid_price_creates_price_snapshot_and_history_series() -> None:
+    response = client.post("/api/search", json={"query": "iPhone 15 128GB black", "sort": "best_deal", "filters": {}})
+    group_id = response.json()["groups"][0]["group_id"]
+    history = client.get(f"/api/price-history/{group_id}")
+    assert history.status_code == 200
+    payload = history.json()
+    assert payload["success"] is True
+    assert payload["series"]
+    assert payload["lowest_price"] is not None
+
+
+def test_duplicate_recent_price_snapshot_is_skipped() -> None:
+    product = store.get_product("prod-iphone-15-128-black")
+    assert product is not None
+    before = len(store.price_snapshots)
+    store.record_price_snapshot(product, product.offers[0])
+    after_first = len(store.price_snapshots)
+    store.record_price_snapshot(product, product.offers[0])
+    after_second = len(store.price_snapshots)
+    assert after_first == before + 1 or after_first == before
+    assert after_second == after_first
 
 
 def test_agent_state_records_ranking_reason() -> None:

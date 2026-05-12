@@ -67,15 +67,81 @@ class SearchRecommendation(BaseModel):
     reasoning: str
 
 
+class SearchResultItem(BaseModel):
+    id: str
+    product_group_id: str | None = None
+    title: str
+    cleaned_title: str
+    brand: str | None = None
+    model: str | None = None
+    category: str
+    marketplace: str
+    original_url: str
+    resolved_buy_url: str
+    affiliate_url: str | None = None
+    affiliate_network: str | None = None
+    image_url: str
+    image_verified: bool
+    price: float | None = None
+    price_display: str
+    mrp: float | None = None
+    discount_percentage: float | None = None
+    price_verified: bool
+    price_source: str
+    price_label: str
+    rating: float | None = None
+    rating_verified: bool
+    review_count: int | None = None
+    stock_status: str
+    stock_verified: bool
+    delivery_time: str | None = None
+    delivery_verified: bool = False
+    seller_name: str | None = None
+    similarity_score: float
+    accuracy_score: float
+    deal_score: float
+    match_label: str
+    data_source: str
+    last_checked_at: str
+    disclaimer: str
+
+
+class ProductGroupResponse(BaseModel):
+    group_id: str
+    canonical_title: str
+    brand: str
+    model: str
+    category: str
+    image_url: str
+    best_offer: dict[str, Any]
+    lowest_price: float | None = None
+    highest_price: float | None = None
+    offer_count: int
+    marketplaces: list[str]
+    offers: list[dict[str, Any]]
+
+
 class SearchResponse(BaseModel):
+    success: bool = True
+    query: str | None = None
+    mode: str = "mock_search"
+    trace_id: str | None = None
     query_id: str
     normalized_query: QueryIntent
     products: list[ProductSummary]
+    results: list[SearchResultItem] = Field(default_factory=list)
+    groups: list[ProductGroupResponse] = Field(default_factory=list)
     facets: dict[str, list[str]]
     agent_trace_id: str
+    total_results: int = 0
+    page: int = 1
+    limit: int = 24
+    total_pages: int = 1
+    sort: str = "best_deal"
     partial_failures: list[str] = Field(default_factory=list)
     recommendation: SearchRecommendation | None = None
     disclosures: list[str] = Field(default_factory=list)
+    disclaimer: str = "Final price, stock, delivery, and availability are confirmed on the seller website."
 
 
 class ImageSearchResponse(BaseModel):
